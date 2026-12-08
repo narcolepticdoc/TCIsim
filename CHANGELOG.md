@@ -11,6 +11,21 @@
 
 ---
 
+## [0.6.7.5] — 2026-12-08
+
+- **Changed: time-entry dialogs now open in case time or real time, whichever you used last.** This applies to the three dialogs that offer the choice:
+  - **Add / Edit Event** (Case / Real)
+  - **Reconcile Totals**, when placing a single bolus (ET / RT)
+  - **The clock popover** (Elapsed Time is case time, Start Time is real time)
+  - **One shared choice.** Save an event in real time, and Reconcile and the clock popover open in real time too. Set the clock with Elapsed Time, and the event editor opens in case time.
+  - **What counts as "used".** Only a time you actually entered (Save, Confirm, Apply). Switching tabs and then cancelling changes nothing, and neither do the popover's Now or Pump Total.
+  - **Before the case starts**, the Real tab is still disabled, so the dialogs open in case time. Entries made then don't overwrite a real-time choice, which comes back once the case is running.
+  - Until you've used either, nothing changes: the dialogs open in case time and the clock popover on Start Time, as before.
+  - The choice syncs with your other preferences.
+- Pinned by `tests/test-time-entry-unit.mjs`.
+
+---
+
 ## [0.6.7.4] — 2026-11-19
 
 - **Fixed: on iPad, the shadow under the status bar sometimes came back mid-case and stayed until the app was relaunched.**

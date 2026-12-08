@@ -195,7 +195,7 @@ export function open(drugId) {
   // Single-bolus default time = case start. Fast forward convergence and
   // ≤1.5 % Ce error at NOW for any sharp event older than 90 min.
   _defaultInsertMin = 0;
-  _picker.setCaseMinutes(_defaultInsertMin);
+  _picker.open(_defaultInsertMin);
   _syncModeUI();
   _renderDrugPicker(active);
   _computeSimTotal();
@@ -546,6 +546,10 @@ function _confirm() {
   // re-engages TCI on their own beat. No auto-replan — that would kick
   // off bolus / rate-change prompts immediately, which is the wrong
   // moment.
+  // The time picker is only in play for a single bolus; spread mode has no
+  // time to enter, so it says nothing about case vs real.
+  if (_mode === 'single') _picker.rememberUnit();
+
   const futureTci = _model.getEvents(_drugId).filter(e =>
     e.source === 'tci' && e.time >= now,
   );
