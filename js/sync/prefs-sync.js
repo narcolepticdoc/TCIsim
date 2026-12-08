@@ -38,6 +38,7 @@ export function prefsManifest() {
     'tci-pump-max-rate',                // global pump bolus rate (mL/h)
     'tci-pref-history-show-notations',  // history notations toggle
     'tci-pref-nextup-time-mode',        // Next Up list time display: countdown / ET / RT
+    'tci-pref-time-entry-unit',         // time-entry dialogs: last used case / real time
     'tci-sim-units',                    // metric / imperial
     'tci-mode',                         // setup default TCI planning mode
     'tci-opioid',                       // setup opioid co-administration default

@@ -8,6 +8,7 @@
  */
 
 import { resolveStartTime } from '../util/clock-time.js';
+import { getTimeEntryUnit, setTimeEntryUnit } from './time-picker.js';
 
 const $ = id => document.getElementById(id);
 
@@ -208,7 +209,12 @@ function togglePopover() {
   // Pre-fill elapsed selects
   populateElapsedSelects();
 
-  setPopoverMode('start');
+  // Open on the tab last used to set the clock: Elapsed Time is case time,
+  // Start Time real time — the same remembered choice as the event editor's
+  // and reconcile modal's Case/Real toggle (time-picker.js). Start Time until
+  // anything has been used. Pump Total is not a time entry and is never the
+  // default.
+  setPopoverMode(getTimeEntryUnit() === 'case' ? 'elapsed' : 'start');
   pop.classList.add('open');
 }
 
@@ -336,11 +342,13 @@ function applyStartTime() {
     const now = new Date();
     const newStart = resolveStartTime(h, m, now);
     if (!newStart) { closePopover(); return; }
+    setTimeEntryUnit('real');
     _jump(now.getTime() - newStart.getTime(), { start: newStart });
   } else {
     // Elapsed mode
     const h = parseInt($('tp-elapsed-h')?.value) || 0;
     const m = parseInt($('tp-elapsed-m')?.value) || 0;
+    setTimeEntryUnit('case');
     _jump((h * 60 + m) * 60000);
   }
 }

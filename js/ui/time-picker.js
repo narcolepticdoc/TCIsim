@@ -15,11 +15,44 @@
  * A real-time pick is resolved against the live case, not pinned to the start's
  * calendar day: in a case that crosses midnight, 00:30 is after the 23:00 start,
  * not 22.5 h before it (see util/clock-time.js).
+ *
+ * Every dialog that offers case time or real time opens in whichever the user
+ * last entered a time with (getTimeEntryUnit, below), the clock popover's
+ * Elapsed Time / Start Time tabs included.
  */
 
 import { resolveCaseClockTime } from '../util/clock-time.js';
 
 const $ = (id) => document.getElementById(id);
+
+// ---- Last-used case/real choice ----
+
+/**
+ * One choice shared by every time-entry dialog that offers case time or real
+ * time: Add/Edit Event, Dose Reconciliation, and the clock popover (Elapsed
+ * Time is case time, Start Time is real time). Each opens in the last one used
+ * in any of them.
+ *
+ * "Used" means an entry was committed with it (Save, Confirm, Apply), not a
+ * toggle the user then cancelled, and only while real time was on offer: a
+ * pre-case entry, where the Real tab is disabled, is not a choice and must not
+ * overwrite one.
+ */
+export const TIME_ENTRY_UNIT_KEY = 'tci-pref-time-entry-unit';
+
+/** @returns {'case'|'real'|null} null when nothing has been used yet */
+export function getTimeEntryUnit() {
+  try {
+    const v = localStorage.getItem(TIME_ENTRY_UNIT_KEY);
+    return v === 'case' || v === 'real' ? v : null;
+  } catch (e) { return null; }
+}
+
+/** @param {'case'|'real'} unit */
+export function setTimeEntryUnit(unit) {
+  if (unit !== 'case' && unit !== 'real') return;
+  try { localStorage.setItem(TIME_ENTRY_UNIT_KEY, unit); } catch (e) {}
+}
 
 export function buildTimeSelect(selectEl, count, padLen, selectedVal, onchange) {
   if (!selectEl) return;
@@ -70,7 +103,8 @@ function caseHourCount(h) {
  * @param {Function} cfg.isRunning    - () => boolean ("real" tab enabled + case→RT label)
  * @param {'prefix'|'suffix'} cfg.labelStyle
  * @param {Function} [cfg.onChange]   - called after any select change or unit toggle
- * @returns {{ setCaseMinutes, getCaseMinutes, setUnit, getUnit, wireUnitButtons }}
+ * @returns {{ open, setCaseMinutes, getCaseMinutes, setUnit, getUnit, rememberUnit,
+ *             wireUnitButtons }}
  */
 export function makeTimePicker({
   hoursId, minutesId, unitRowSel, conversionId,
@@ -79,6 +113,8 @@ export function makeTimePicker({
   let timeUnit = 'case'; // 'case' | 'real'
 
   const wallStart = () => (getWallClockStart ? getWallClockStart() : null);
+  // The Real tab is usable: enabled (isRunning) and with a start to read against.
+  const realAvailable = () => !!(isRunning() && wallStart());
 
   function fmtLabel(kind /* 'RT' | 'ET' */, h, mStr) {
     return labelStyle === 'suffix' ? `= ${h}:${mStr} ${kind}` : `= ${kind} ${h}:${mStr}`;
@@ -126,7 +162,7 @@ export function makeTimePicker({
     } else { cv.textContent = ''; }
   }
 
-  /** Reset picker to case mode at the given case time (modal open path). */
+  /** Reset picker to case mode at the given case time. Modals open with open(). */
   function setCaseMinutes(minutes) {
     timeUnit = 'case';
     const [h, m] = splitHM(minutes);
@@ -136,9 +172,32 @@ export function makeTimePicker({
     updateConversion();
   }
 
+  /**
+   * Modal open path: the given case time, shown in the last-used unit
+   * (getTimeEntryUnit), or in case time when Real isn't on offer. Doesn't call
+   * onChange — the opener renders once it has set everything else up.
+   */
+  function open(minutes) {
+    setCaseMinutes(minutes);
+    if (getTimeEntryUnit() === 'real' && realAvailable()) applyUnit('real');
+  }
+
+  /**
+   * Record the unit this entry was made in as the last one used. Call when
+   * the entry is committed. Ignored while Real isn't on offer (see above).
+   */
+  function rememberUnit() {
+    if (realAvailable()) setTimeEntryUnit(timeUnit);
+  }
+
   /** Toggle case↔real, converting the in-progress selection. */
   function setUnit(unit) {
     if (unit === timeUnit) return;
+    applyUnit(unit);
+    if (onChange) onChange();
+  }
+
+  function applyUnit(unit) {
     const caseMin = getCaseMinutes();
     timeUnit = unit;
     syncUnitButtons();
@@ -155,7 +214,6 @@ export function makeTimePicker({
       }
     }
     updateConversion();
-    if (onChange) onChange();
   }
 
   /** Bind the case/real toggle buttons (call once at init). */
@@ -169,7 +227,7 @@ export function makeTimePicker({
   }
 
   return {
-    setCaseMinutes, getCaseMinutes, setUnit, wireUnitButtons,
+    open, setCaseMinutes, getCaseMinutes, setUnit, rememberUnit, wireUnitButtons,
     getUnit: () => timeUnit,
     refreshConversion: updateConversion,
     // The pause-duration selects share the select builder and historically

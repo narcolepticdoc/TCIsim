@@ -148,7 +148,7 @@ export function openEdit(evtId) {
   });
 
   setType(evt.type);
-  _picker.setCaseMinutes(evt.time);
+  _picker.open(evt.time);
 
   if (evt.type === 'bolus' || evt.type === 'rate') {
     const task = evt.type === 'bolus' ? 'bolus' : 'rate';
@@ -193,7 +193,7 @@ export function openAdd() {
 
   setType('bolus');
   const now = _controls.isCaseStarted() ? _timer.getElapsedMinutes() : 0;
-  _picker.setCaseMinutes(now);
+  _picker.open(now);
 
   _buffer = ''; _prefilled = false;
   _pauseMode = 'until';
@@ -358,6 +358,7 @@ function doConfirm(deliveryMode) {
   if (!isPumpEnabled(drug)) deliveryMode = 'push';
 
   if (_currentType === 'pause') {
+    _picker.rememberUnit();   // case/real: the next time-entry dialog opens in it
     applyWithRules(time, () => {
       // Capture the active rate BEFORE inserting the pause
       const priorRate = _model.getRateAtTime(drug, time);
@@ -406,6 +407,7 @@ function doConfirm(deliveryMode) {
   try { canonicalValue = toCanonical(v, _currentUnit, drug, task, ctx).value; }
   catch (e) { return; }
 
+  _picker.rememberUnit();   // case/real: the next time-entry dialog opens in it
   applyWithRules(time, () => {
     if (_isEditMode && _editEvtId) {
       const events = _model.getEvents(drug);

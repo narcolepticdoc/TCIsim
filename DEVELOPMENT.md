@@ -4,6 +4,60 @@
 
 ## Session History
 
+### Time-entry dialogs remember case vs real time (v0.6.7.5) — Interim
+
+**Request.** "In dialogs where time entry is necessary and an option is given
+to use case time or real time, default to the last one used."
+
+**Which dialogs.** Three offer the choice:
+- Add/Edit Event: Case / Real (`event-editor.js`, through `makeTimePicker`).
+- Reconcile Totals, single-bolus mode: ET / RT (`reconcile-modal.js`, same
+  factory).
+- The clock popover (`timer.js`): Elapsed Time (case) / Start Time (real).
+  Pump Total is not a time entry and is never the default.
+
+The History ET/RT and Next Up CD/ET/RT toggles are display modes, not time
+entry. Next Up already persists its own (`tci-pref-nextup-time-mode`).
+
+**Decisions** (made without asking; easy to change):
+- **One shared choice, not one per dialog.** The request names "the last one
+  used", not "the last one used in this dialog". Saving an event in RT makes
+  Reconcile open in RT and the popover on Start Time.
+- **Recorded on commit, not on toggle.** Save/Confirm/Apply record it. A tab
+  switch the user then cancels, the popover's Now, and a Start Time Apply that
+  changes nothing (a future time) record nothing. In the event editor the
+  record happens after the value validates and before the TCI-conflict
+  warning, so cancelling that warning still counts: the time was entered.
+- **Never while Real is unavailable.** Before the case starts, the Real tab is
+  disabled. A dialog opens in case time even if "real" is stored. An entry
+  made then doesn't overwrite it, because a forced choice isn't a choice.
+- **Fresh install unchanged.** Pickers default to case and the popover to
+  Start Time, as before.
+
+**Change.**
+- `time-picker.js`: `TIME_ENTRY_UNIT_KEY = 'tci-pref-time-entry-unit'`,
+  `getTimeEntryUnit()` (null unless `'case'|'real'`), `setTimeEntryUnit()`.
+  The picker gains `open(minutes)`: `setCaseMinutes`, then switches to real
+  when that's remembered and available, without firing `onChange` (the opener
+  renders afterwards; reconcile's `_render` would otherwise run before
+  `_computeSimTotal`). It also gains `rememberUnit()`. `setUnit` is split into
+  `applyUnit` (no notify) plus the `onChange` call.
+- `event-editor.js`: `openEdit`/`openAdd` use `_picker.open`. `doConfirm`
+  calls `rememberUnit()` on both the pause and the bolus/rate paths.
+- `reconcile-modal.js`: `open` uses `_picker.open`. `_confirm` records only
+  when `_mode === 'single'`.
+- `timer.js`: `togglePopover` opens on Elapsed when "case" is stored,
+  otherwise on Start. Apply records "real" (Start) or "case" (Elapsed).
+- `prefs-sync.js`: key added to the manifest.
+
+**Checks.** `tests/test-time-entry-unit.mjs` (58) drives the picker and the
+popover through the real modules and pins the two modals' wiring at source
+level. Full suite green. In Chromium against the served app: first open
+Case; Real then cancel reopens in Case; Real then save reopens in Real (RT
+selects, `= ET` label); Reconcile then opens in RT; the popover opens on
+Start Time; Elapsed Apply flips the event editor to Case; survives a reload;
+no console errors.
+
 ### iOS top edge bar on top of every layer (v0.6.7.4) — Interim
 
 **Report.** v0.6.7.3 works on the user's iPad, but sometimes, mid-case, the
