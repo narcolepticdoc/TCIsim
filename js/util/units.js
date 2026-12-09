@@ -393,6 +393,33 @@ export function formatValueEntry(value, unit, step) {
 }
 
 /**
+ * Show a value the user entered and the app stored, as it was entered: a
+ * readout of a setting, not a live quantity. Used by the setup screen's
+ * Starting Doses and Default bolus buttons, and a starting dose's history label.
+ *
+ * Neither of the formatters above is right here. The keypad buffer has no
+ * decimal limit, so the stored number can be finer than both:
+ *
+ *   formatValue      showed a 0.25 mcg/kg fentanyl starting bolus as 0.3,
+ *                    while 0.25 was what was stored and given.
+ *   formatValueEntry rounds to the finer of cap and grid, which still shows a
+ *                    typed 0.125 mcg/kg (grid 0.25) as 0.13.
+ *
+ * Every digit is kept, to 4 decimals (which also clears float noise: 0.1 + 0.2
+ * reads 0.3). A positive value never renders as '0'; it falls back to
+ * formatValueEntry's two significant figures.
+ *
+ * @param {number} value - display-unit value, as stored
+ * @param {string} unit
+ */
+export function formatValueStored(value, unit) {
+  if (!Number.isFinite(value)) return formatValue(value, unit);
+  const out = parseFloat(value.toFixed(4));
+  if (out === 0 && value > 0) return formatValueEntry(value, unit);
+  return out.toString();
+}
+
+/**
  * Format a value with its unit as a single token that never wraps between the
  * number and the unit (non-breaking space). Use anywhere a "value unit" pair
  * is displayed in flowing text — e.g. the event-log notations.

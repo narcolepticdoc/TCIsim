@@ -23,6 +23,7 @@
 
 import { DRUG_IDS } from '../util/constants.js';
 import { getDefaultPrefKey } from '../util/units.js';
+import { defaultBolusKey } from '../util/default-bolus.js';
 
 /** Bump ONLY on breaking format changes; additive keys stay v1. */
 export const PREFS_SCHEMA_VERSION = 1;
@@ -55,6 +56,8 @@ export function prefsManifest() {
     if (drug !== 'propofol') keys.push(`tci-pump-enabled-${drug}`);
     // Chart y-axis scale
     keys.push(`chart-ymax-${drug}`);
+    // Default bolus — the Bolus keypad's first-bolus prefill (util/default-bolus.js)
+    keys.push(defaultBolusKey(drug));
   }
   return keys;
 }

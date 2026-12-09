@@ -11,6 +11,27 @@
 
 ---
 
+## [0.6.8.1] — 2026-12-09
+
+- **Fixed: starting doses showed rounded, sometimes to zero.** The Starting Doses buttons on the setup screen, and the history note for a starting dose, rounded small doses to the unit's usual precision. A 0.25 mcg/kg fentanyl starting bolus read **0.3 mcg/kg**, and a 0.015 mcg/kg/min starting infusion read **0 mcg/kg/min**. The dose actually given was always the one you entered. Starting doses and the new Default bolus button now show exactly what you typed.
+- **Fixed: the TCI Planning Mode picker no longer shows on the propofol setup tab.** It's a developer-only option meant to be hidden, but a styling rule overrode that, so everyone saw it. TCI always used CET (Emulation) whatever it showed, so nothing about your cases changes. The propofol tab now lines up like the others, with Default bolus beside Default bolus unit.
+- Pinned by `tests/test-setup-readouts.mjs`.
+
+---
+
+## [0.6.8] — 2026-12-09
+
+- **Added: a default bolus for each drug.** On the setup screen, each drug's tab under Drug Configuration has a new **Default bolus** button, next to Default bolus unit.
+  - **Setting it.** Tap the button. The usual keypad opens with its unit toggle, so you can enter mg, mL, or a per-kg dose (mcg/kg propofol, mcg/kg fentanyl, mg/kg ketamine). It saves straight away. **Clear** in the keypad removes it.
+  - **What it does.** The first time you press **Bolus** for that drug in a case, the keypad opens with the default already filled in, in whatever unit the keypad is showing. A per-kg default is worked out for that patient's weight. Type a different number to replace it, or confirm it as it is.
+  - **After the first bolus.** Once you've given a bolus from the keypad, it offers your last bolus instead, as it always has. If you open the keypad and cancel, nothing was given, so the default is still there next time. Every new case starts from the default again.
+  - **mL defaults** use the case's own concentration, so 5 mL of propofol is 100 mg in a 2% case.
+  - **It is kept between cases**, and it moves to another device with your other preferences when you pull them.
+  - It only fills the Bolus keypad. Starting Doses, Add Event and the rate keypad are unchanged.
+- Pinned by `tests/test-default-bolus.mjs`.
+
+---
+
 ## [0.6.7.5] — 2026-12-08
 
 - **Changed: time-entry dialogs now open in case time or real time, whichever you used last.** This applies to the three dialogs that offer the choice:

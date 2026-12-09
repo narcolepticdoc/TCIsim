@@ -20,7 +20,7 @@
  */
 
 import { DRUG_IDS } from '../util/constants.js';
-import { toCanonical, getAllowedUnits, formatValueUnit } from '../util/units.js';
+import { toCanonical, getAllowedUnits, formatValueStored } from '../util/units.js';
 
 export const TEMPLATE_STORAGE_KEY = 'tci-dose-template';
 export const TEMPLATE_ARMED_KEY = 'tci-dose-template-armed';
@@ -100,7 +100,9 @@ export function buildTemplateDoses(template, ctx = {}) {
     for (const task of ['rate', 'bolus']) {
       const d = entry[task];
       if (!d) continue;
-      const displayText = formatValueUnit(d.value, d.unit);
+      // The dose as entered (formatValueStored), never wrapping before the unit.
+      // formatValue labelled a 0.25 mcg/kg starting bolus "0.3 mcg/kg".
+      const displayText = `${formatValueStored(d.value, d.unit)}\u00A0${d.unit}`;
       if (task === 'rate' && !pumpOn) {
         items.push({ drugId, type: 'rate', displayText, setManualMode: false, error: 'rate-needs-pump' });
         continue;

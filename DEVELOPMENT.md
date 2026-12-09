@@ -4,6 +4,114 @@
 
 ## Session History
 
+### Setup readouts as entered; planner row hidden again (v0.6.8.1) — Interim
+
+**Request.** "Fix it": the two bugs found during v0.6.8.
+
+**1. Stored doses read back rounded.**
+- `refreshTemplateInputs` formatted the Starting Doses buttons with
+  `formatValue`. `buildTemplateDoses` built each starting dose's `displayText`
+  (its history event label and the "Starting doses" note) with
+  `formatValueUnit`, which is `formatValue` too.
+- Worse than first noted: a 0.015 mcg/kg/min fentanyl starting infusion read
+  **"0 mcg/kg/min"** on both, not just 0.25 → 0.3 on a bolus. The given dose
+  was always right (`toCanonical` on the stored value).
+- `formatValueEntry` isn't the answer. `applyBufferKey` has no decimal limit
+  (only `maxLen` 8), so a typed 0.125 mcg/kg (grid 0.25) would still read
+  0.13.
+- New `units.js formatValueStored(value, unit)`: the stored value to 4
+  decimals, which also clears float noise. A positive value never renders as
+  `'0'`; it falls back to `formatValueEntry`'s two significant figures.
+- Used by both setup readouts (Starting Doses, Default bolus) and the
+  template `displayText`, which keeps its no-break space.
+- `setup.js` no longer imports `formatValue` or `formatValueEntry`. The
+  keypad prefill of a default bolus still uses `formatValueEntry` (the
+  entry-buffer invariant), so it snaps to the grid like every prefill.
+
+**2. `#row-tci-mode` showed for everyone.**
+- `.form-row{display:flex}` beats the UA `[hidden]{display:none}` (same
+  specificity, author wins), so `modeRow.hidden = !devPlannersEnabled()` did
+  nothing.
+- Added `.form-row[hidden]{display:none}`, following the existing
+  `.start-doses-fields[hidden]` re-assert. It is the only `.form-row` that
+  uses `hidden` (grepped every `hidden =` in `js/`).
+- The select was always defaulted to `cet-emulation` and saved modes are
+  ignored without the dev flag, so no case behaved differently.
+
+**Checks.**
+- `tests/test-setup-readouts.mjs` (24). Full suite green.
+- In Chromium against the served app:
+  - Without the flag, the row's computed display is `none`; with
+    `tci-dev-planners`, `flex`.
+  - Buttons read 0.25 mcg/kg, 0.015 mcg/kg/min and a 0.125 mcg/kg default.
+  - The starting-doses note reads "Fentanyl 0.015 mcg/kg/min + 0.25 mcg/kg".
+  - The propofol tab lays out as Opioid | Concentration, Bolus unit |
+    Default bolus, Infusion unit.
+  - No console errors.
+
+### Default bolus per drug (v0.6.8) — Interim
+
+**Request.** "In the configuration screen where starting drugs are configured,
+can we add default bolus amounts that will prepopulate the bolus dialogs for
+each drug the first time a bolus is requested."
+
+**Decisions** (made without asking; easy to change):
+- **Where.** Each drug's Drug Configuration tab, as "Default bolus" next to
+  "Default bolus unit". It's a per-drug default like the units. Starting
+  Doses was the other candidate, but those fields are hidden until "Apply
+  Starting Doses" is ticked and are given at case start. A keypad default has
+  to work without that.
+- **"The first time".** The keypad offers the last bolus given from it, else
+  the default. So the default fills the keypad until a bolus is given from the
+  keypad in this case, and a cancelled open doesn't use it up. Template
+  starting doses and event-editor boluses don't set `tci_lastBolus_`, so the
+  default still fills the keypad after them. That suits a top-up default after
+  an induction template.
+- **Stored in display units** (`{value, unit}`, like the starting-dose
+  template), so a per-kg default scales with each patient. Converting at open
+  time goes through canonical mg into `prefillFromCanonical`, the keypad's one
+  prefill path. The keypad shows it in the working unit, like the last bolus.
+- **mL default** converts at the live pump concentration (the units.js
+  invariant), the same as a keypad entry typed in mL.
+- **Scope.** Only the Bolus keypad. Add Event never prefilled the last bolus,
+  so it doesn't prefill this either.
+
+**Change.**
+- New `js/util/default-bolus.js`: `defaultBolusKey`,
+  `normalizeDefaultBolus` (a positive finite value in one of the drug's bolus
+  units, else null), `loadDefaultBolus`, `saveDefaultBolus` (null clears),
+  `defaultBolusMg(drugId, ctx)`. Added to `sw.js`'s precache list.
+- `keypad.js`: `bolusPrefillMg()` returns the last bolus, else
+  `defaultBolusMg(currentDrug, weightCtx())`. It is used by `show('bolus')`
+  and by `setUnit`'s empty-buffer reload. Custom sessions are untouched.
+- `setup.js`: `initDefaultBolusControls` and `openDefaultBolusKeypad` use a
+  `showCustom` session with the same weight, concentration and pump context
+  as a starting dose. `refreshDefaultBolusInputs` repaints with
+  `formatValueEntry`, because `formatValue` showed a 0.25 mcg/kg fentanyl
+  default as 0.3.
+- `index.html`: a `.setup-dose-btn` per drug panel. It shares the setup
+  selects' `.form-row` rules and their media queries, so it matches their
+  size and look in both themes. (`.setup-dose-*` was free.)
+- `prefs-sync.js`: one key per drug in the manifest.
+
+**Found, not fixed** (both fixed in v0.6.8.1, the entry above).
+- The Starting Doses buttons still format with `formatValue`. A 0.25 mcg/kg
+  fentanyl starting bolus reads 0.3 on its button, although 0.25 is stored
+  and given.
+- `#row-tci-mode` (the dev-only planner picker) shows for every user.
+  `.form-row{display:flex}` overrides its `hidden` attribute, and there is no
+  `.form-row[hidden]` rule.
+
+**Checks.**
+- `tests/test-default-bolus.mjs` (56) drives the real keypad module against
+  a stub DOM. 10 of its checks fail on the previous keypad. Full suite green.
+- In Chromium against the served app:
+  - Set propofol 500 mcg/kg and fentanyl 0.25 mcg/kg on the setup screen.
+  - Started an 80 kg case. Bolus opened on 40 mg (= 500 mcg/kg · 4 mL).
+  - Gave 30 mg. The next Bolus opened on 30 mg.
+  - No console errors. Button and select heights match (36/36 wide, 32/32
+    phone).
+
 ### Time-entry dialogs remember case vs real time (v0.6.7.5) — Interim
 
 **Request.** "In dialogs where time entry is necessary and an option is given

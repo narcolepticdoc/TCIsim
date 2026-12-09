@@ -13,7 +13,7 @@
  * caches, and the page reloads onto the new version.
  */
 
-const VERSION = '0.6.7.5';
+const VERSION = '0.6.8.1';
 const CACHE_NAME = `tcisim-v${VERSION}`;
 
 const PRECACHE_URLS = [
@@ -117,6 +117,7 @@ const PRECACHE_URLS = [
   'js/util/clock-time.js',
   'js/util/color.js',
   'js/util/constants.js',
+  'js/util/default-bolus.js',
   'js/util/event-label.js',
   'js/util/math.js',
   'js/util/units.js',
