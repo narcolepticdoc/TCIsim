@@ -11,6 +11,17 @@
 
 ---
 
+## [0.6.8.2] — 2026-12-09
+
+- **Fixed: after an update, the app showed the new version number over the old screens.** The setup screen could read v0.6.8.1 while every screen was still the earlier version's, and the app then said there was no new version, so it never fetched the real update.
+  - **Cause.** The app's offline copy fetched only its version number fresh from the server. On the first launch after a deploy, the old screens ran under the new number. The update check compared the server's version with that same number, found them equal, and stopped.
+  - **Fix.** The version number now comes from the same offline copy as the screens it describes, so the check sees the difference and installs the update. The update check alone still asks the server.
+- **Fixed: an update the device installed on its own, while the app was opening, waited for another relaunch.** The app now notices that the version serving it is newer than the screens it is running, and reloads onto it, once. Mid-case, it waits until you are back on the setup screen, like every update.
+- **What to do now.** The copy already on your device has the old behaviour, so it may take one or two full closes and reopens of the Home Screen app to reach this version. After that, updates apply on their own at the next case start.
+- Pinned by `tests/test-sw-update.mjs`.
+
+---
+
 ## [0.6.8.1] — 2026-12-09
 
 - **Fixed: starting doses showed rounded, sometimes to zero.** The Starting Doses buttons on the setup screen, and the history note for a starting dose, rounded small doses to the unit's usual precision. A 0.25 mcg/kg fentanyl starting bolus read **0.3 mcg/kg**, and a 0.015 mcg/kg/min starting infusion read **0 mcg/kg/min**. The dose actually given was always the one you entered. Starting doses and the new Default bolus button now show exactly what you typed.

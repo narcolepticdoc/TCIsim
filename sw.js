@@ -11,9 +11,13 @@
  * an update on the next navigation (or on registration.update() from the
  * client poller in js/app/sw-register.js), installs the new SW, wipes old
  * caches, and the page reloads onto the new version.
+ *
+ * js/version.js is served from the cache like every other module: the
+ * poller can only spot an update if the version the page runs under is the
+ * version of its files. Only the poller's own probe goes to the network.
  */
 
-const VERSION = '0.6.8.1';
+const VERSION = '0.6.8.2';
 const CACHE_NAME = `tcisim-v${VERSION}`;
 
 const PRECACHE_URLS = [
@@ -222,24 +226,19 @@ self.addEventListener('fetch', (event) => {
   // responses). Lets the browser handle it normally.
   if (url.pathname.startsWith('/api/')) return;
 
-  // Network-first for js/version.js so the client-side version poller always
-  // sees fresh server bytes when online; falls back to cache when offline.
-  if (url.pathname.endsWith('/js/version.js')) {
-    event.respondWith((async () => {
-      try {
-        const fresh = await fetch(req, { cache: 'no-store' });
-        const cache = await caches.open(CACHE_NAME);
-        cache.put(req, fresh.clone());
-        return fresh;
-      } catch (err) {
-        const cache = await caches.open(CACHE_NAME);
-        const cached = await cache.match(req, { ignoreSearch: true });
-        if (cached) return cached;
-        throw err;
-      }
-    })());
-    return;
-  }
+  // js/version.js. The page's own import (no query) is an app module like any
+  // other, served from this version's cache below, so the APP_VERSION a page
+  // runs under is the version of the files it was actually given. The update
+  // poller's probe (sw-register.js: `js/version.js?_=<ms>`, cache 'no-store')
+  // is left to the network, untouched and never cached, so it always reads
+  // the server.
+  //
+  // This used to be network-first for every version.js request, and it wrote
+  // the server's copy into this cache. After a deploy, a relaunch ran the old
+  // cache's files under the new version number, and the poller, comparing the
+  // server's version against that same number, found nothing to update. Users
+  // saw "v0.6.8.1" over the 0.6.7.5 screens (v0.6.8.2).
+  if (url.pathname.endsWith('/js/version.js') && url.search) return;
 
   // Cache-first for everything else. On miss, fetch + opportunistically cache
   // (covers Google Fonts woff2 files pulled in at runtime by the cached CSS).
