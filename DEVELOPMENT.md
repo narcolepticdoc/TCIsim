@@ -4,6 +4,51 @@
 
 ## Session History
 
+### Setup readouts as entered; planner row hidden again (v0.6.8.1) — Interim
+
+**Request.** "Fix it": the two bugs found during v0.6.8.
+
+**1. Stored doses read back rounded.**
+- `refreshTemplateInputs` formatted the Starting Doses buttons with
+  `formatValue`. `buildTemplateDoses` built each starting dose's `displayText`
+  (its history event label and the "Starting doses" note) with
+  `formatValueUnit`, which is `formatValue` too.
+- Worse than first noted: a 0.015 mcg/kg/min fentanyl starting infusion read
+  **"0 mcg/kg/min"** on both, not just 0.25 → 0.3 on a bolus. The given dose
+  was always right (`toCanonical` on the stored value).
+- `formatValueEntry` isn't the answer. `applyBufferKey` has no decimal limit
+  (only `maxLen` 8), so a typed 0.125 mcg/kg (grid 0.25) would still read
+  0.13.
+- New `units.js formatValueStored(value, unit)`: the stored value to 4
+  decimals, which also clears float noise. A positive value never renders as
+  `'0'`; it falls back to `formatValueEntry`'s two significant figures.
+- Used by both setup readouts (Starting Doses, Default bolus) and the
+  template `displayText`, which keeps its no-break space.
+- `setup.js` no longer imports `formatValue` or `formatValueEntry`. The
+  keypad prefill of a default bolus still uses `formatValueEntry` (the
+  entry-buffer invariant), so it snaps to the grid like every prefill.
+
+**2. `#row-tci-mode` showed for everyone.**
+- `.form-row{display:flex}` beats the UA `[hidden]{display:none}` (same
+  specificity, author wins), so `modeRow.hidden = !devPlannersEnabled()` did
+  nothing.
+- Added `.form-row[hidden]{display:none}`, following the existing
+  `.start-doses-fields[hidden]` re-assert. It is the only `.form-row` that
+  uses `hidden` (grepped every `hidden =` in `js/`).
+- The select was always defaulted to `cet-emulation` and saved modes are
+  ignored without the dev flag, so no case behaved differently.
+
+**Checks.**
+- `tests/test-setup-readouts.mjs` (24). Full suite green.
+- In Chromium against the served app:
+  - Without the flag, the row's computed display is `none`; with
+    `tci-dev-planners`, `flex`.
+  - Buttons read 0.25 mcg/kg, 0.015 mcg/kg/min and a 0.125 mcg/kg default.
+  - The starting-doses note reads "Fentanyl 0.015 mcg/kg/min + 0.25 mcg/kg".
+  - The propofol tab lays out as Opioid | Concentration, Bolus unit |
+    Default bolus, Infusion unit.
+  - No console errors.
+
 ### Default bolus per drug (v0.6.8) — Interim
 
 **Request.** "In the configuration screen where starting drugs are configured,
@@ -49,7 +94,7 @@ each drug the first time a bolus is requested."
   size and look in both themes. (`.setup-dose-*` was free.)
 - `prefs-sync.js`: one key per drug in the manifest.
 
-**Found, not fixed.**
+**Found, not fixed** (both fixed in v0.6.8.1, the entry above).
 - The Starting Doses buttons still format with `formatValue`. A 0.25 mcg/kg
   fentanyl starting bolus reads 0.3 on its button, although 0.25 is stored
   and given.

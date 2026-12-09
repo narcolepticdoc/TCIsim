@@ -11,6 +11,14 @@
 
 ---
 
+## [0.6.8.1] — 2026-12-09
+
+- **Fixed: starting doses showed rounded, sometimes to zero.** The Starting Doses buttons on the setup screen, and the history note for a starting dose, rounded small doses to the unit's usual precision. A 0.25 mcg/kg fentanyl starting bolus read **0.3 mcg/kg**, and a 0.015 mcg/kg/min starting infusion read **0 mcg/kg/min**. The dose actually given was always the one you entered. Starting doses and the new Default bolus button now show exactly what you typed.
+- **Fixed: the TCI Planning Mode picker no longer shows on the propofol setup tab.** It's a developer-only option meant to be hidden, but a styling rule overrode that, so everyone saw it. TCI always used CET (Emulation) whatever it showed, so nothing about your cases changes. The propofol tab now lines up like the others, with Default bolus beside Default bolus unit.
+- Pinned by `tests/test-setup-readouts.mjs`.
+
+---
+
 ## [0.6.8] — 2026-12-09
 
 - **Added: a default bolus for each drug.** On the setup screen, each drug's tab under Drug Configuration has a new **Default bolus** button, next to Default bolus unit.

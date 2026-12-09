@@ -179,6 +179,10 @@
     .unit-toggle button:hover:not(.active){color:var(--text-secondary);background:var(--bg-hover)}
     .input-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;flex-shrink:0}
     .form-row{display:flex;flex-direction:column;gap:2px}
+    /* display:flex above beats the UA [hidden]{display:none} (same specificity,
+       author wins), so a hidden row still showed: the dev-only TCI Planning Mode
+       row (#row-tci-mode) was visible to every user. Re-assert. */
+    .form-row[hidden]{display:none}
     .form-row label{font-size:11px;color:var(--text-secondary);font-weight:500}
     .form-row label .unit-hint{color:var(--text-muted);font-weight:400}
     .form-row input[type="text"],.form-row select,.form-row .setup-dose-btn{width:100%;background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);color:var(--text-primary);font-family:var(--font-mono);font-size:14px;padding:6px 10px;outline:none;transition:border-color .15s}

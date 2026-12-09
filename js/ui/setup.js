@@ -27,7 +27,7 @@ import {
   MODEL_DESCRIPTION as KETAMINE_MODEL_DESCRIPTION,
 } from '../pk/ketamine.js';
 import { setPumpSettings, getPumpSettings, isPumpEnabled, isStickyPropofolConc } from '../util/constants.js';
-import { getAllowedUnits, getDefaultUnit, getPrefKey, getDefaultPrefKey, getSetupDefaultUnit, getQuantStep, formatValue, formatValueEntry } from '../util/units.js';
+import { getAllowedUnits, getDefaultUnit, getPrefKey, getDefaultPrefKey, getSetupDefaultUnit, getQuantStep, formatValueStored } from '../util/units.js';
 import { loadTemplate, saveTemplate, isArmed, setArmed } from '../sync/dose-template.js';
 import { loadDefaultBolus, saveDefaultBolus } from '../util/default-bolus.js';
 import * as keypad from './keypad.js';
@@ -324,7 +324,8 @@ export function refreshTemplateInputs() {
       const btn = $(`btn-${drugId}-start-${task}`);
       if (!btn) continue;
       const d = entry[task];
-      btn.textContent = d ? `${formatValue(d.value, d.unit)} ${d.unit}` : '—';
+      // As entered (formatValueStored): formatValue showed 0.25 mcg/kg as 0.3.
+      btn.textContent = d ? `${formatValueStored(d.value, d.unit)} ${d.unit}` : '—';
       btn.classList.toggle('empty', !d);
     }
   }
@@ -372,18 +373,15 @@ function openDefaultBolusKeypad(drugId) {
 }
 
 /**
- * Repaint the default-bolus buttons: "value unit", or an em-dash when unset.
- * formatValueEntry, not formatValue: this shows the setting itself, and
- * formatValue's per-unit cap would show a 0.25 mcg/kg fentanyl default as 0.3.
+ * Repaint the default-bolus buttons: "value unit" as entered
+ * (formatValueStored), or an em-dash when unset.
  */
 export function refreshDefaultBolusInputs() {
   for (const drugId of SETUP_DRUGS) {
     const btn = $(`btn-${drugId}-default-bolus`);
     if (!btn) continue;
     const d = loadDefaultBolus(drugId);
-    btn.textContent = d
-      ? `${formatValueEntry(d.value, d.unit, getQuantStep(drugId, 'bolus', d.unit))} ${d.unit}`
-      : '—';
+    btn.textContent = d ? `${formatValueStored(d.value, d.unit)} ${d.unit}` : '—';
     btn.classList.toggle('empty', !d);
   }
 }
