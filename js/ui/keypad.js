@@ -14,6 +14,7 @@ import { toCanonical, fromCanonical, getAllowedUnits, getDefaultUnit, getPrefKey
   from '../util/units.js';
 import { DRUG_DEFS, isPumpEnabled as pumpEnabledFor } from '../util/constants.js';
 import { applyBufferKey, convertBufferUnit, bolusTimeText } from './keypad-buffer.js';
+import { defaultBolusMg } from '../util/default-bolus.js';
 
 const $ = id => document.getElementById(id);
 
@@ -235,8 +236,9 @@ export function show(type) {
     currentRoundOverride = null;
   }
 
-  // Pre-fill if changing an existing value. All five sources are canonical, so
-  // they go through the one prefill path — see prefillFromCanonical.
+  // Pre-fill if changing an existing value. Every source is canonical (the
+  // setup default bolus is converted to mg first), so they all go through the
+  // one prefill path — see prefillFromCanonical.
   if (type === 'ceTarget' && getMode() === 'tci' && getCeTarget() > 0) {
     prefillFromCanonical(getCeTarget(), 'ceTarget');
   }
@@ -246,13 +248,17 @@ export function show(type) {
   if (type === 'intermittent' && getIntermittentThreshold() > 0) {
     prefillFromCanonical(getIntermittentThreshold(), 'ceTarget');
   }
-  // Last rate / bolus for this drug, remembered in canonical mg/min and mg.
-  if (type === 'rate' || type === 'bolus') {
+  // Last rate for this drug, remembered in canonical mg/min.
+  if (type === 'rate') {
     try {
-      const key = type === 'rate' ? 'tci_lastRate_' : 'tci_lastBolus_';
-      const last = parseFloat(localStorage.getItem(key + currentDrug));
-      if (Number.isFinite(last) && last > 0) prefillFromCanonical(last, type);
+      const last = parseFloat(localStorage.getItem('tci_lastRate_' + currentDrug));
+      if (Number.isFinite(last) && last > 0) prefillFromCanonical(last, 'rate');
     } catch (e) {}
+  }
+  // Bolus: the last one given from here, else the drug's default from setup.
+  if (type === 'bolus') {
+    const mg = bolusPrefillMg();
+    if (mg != null) prefillFromCanonical(mg, 'bolus');
   }
 
   // The Plan button is an in-case affordance: it commits through onConfirm,
@@ -357,11 +363,27 @@ function weightCtx() {
 }
 
 /**
+ * The bolus the in-case Bolus keypad offers, in canonical mg, or null for an
+ * empty buffer: the last bolus given from the keypad in this case, else the
+ * drug's default bolus from the setup screen (util/default-bolus.js). The
+ * last-bolus memory is cleared when a case begins, so the first Bolus of every
+ * case opens on the default.
+ */
+function bolusPrefillMg() {
+  try {
+    const last = parseFloat(localStorage.getItem(`tci_lastBolus_${currentDrug}`));
+    if (Number.isFinite(last) && last > 0) return last;
+  } catch (e) {}
+  return defaultBolusMg(currentDrug, weightCtx());
+}
+
+/**
  * Seed the buffer from a canonical value, in the current display unit.
  *
  * The single prefill path for every in-case source (Ce target, redose
- * threshold, emergence, last rate, last bolus) — they are all stored
- * canonically, and each used to carry its own copy of this conversion.
+ * threshold, emergence, last rate, last bolus, and the setup default bolus via
+ * bolusPrefillMg) — they are all canonical by the time they get here, and each
+ * used to carry its own copy of this conversion.
  *
  * Precision comes from formatValueEntry, not formatValue: the unit's display
  * cap alone is coarser than some drugs' titration grids, which rounded a
@@ -401,12 +423,10 @@ function setUnit(u) {
   if (converted) {
     ({ buffer, prefilled } = converted);
   } else if (buffer === '' && currentType === 'bolus' && !customSession) {
-    // Nothing typed yet: reload the last saved bolus so the default reflects
-    // recent drug practice in the new unit.
-    try {
-      const lastMg = parseFloat(localStorage.getItem(`tci_lastBolus_${currentDrug}`));
-      if (Number.isFinite(lastMg) && lastMg > 0) prefillFromCanonical(lastMg, 'bolus');
-    } catch (e) {}
+    // Nothing typed yet: offer the same bolus show() would (last given, else
+    // the setup default), in the new unit.
+    const mg = bolusPrefillMg();
+    if (mg != null) prefillFromCanonical(mg, 'bolus');
   }
   updateDisplay();
 }

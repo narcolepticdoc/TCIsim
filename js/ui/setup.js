@@ -27,8 +27,9 @@ import {
   MODEL_DESCRIPTION as KETAMINE_MODEL_DESCRIPTION,
 } from '../pk/ketamine.js';
 import { setPumpSettings, getPumpSettings, isPumpEnabled, isStickyPropofolConc } from '../util/constants.js';
-import { getAllowedUnits, getDefaultUnit, getPrefKey, getDefaultPrefKey, getSetupDefaultUnit, getQuantStep, formatValue } from '../util/units.js';
+import { getAllowedUnits, getDefaultUnit, getPrefKey, getDefaultPrefKey, getSetupDefaultUnit, getQuantStep, formatValue, formatValueEntry } from '../util/units.js';
 import { loadTemplate, saveTemplate, isArmed, setArmed } from '../sync/dose-template.js';
+import { loadDefaultBolus, saveDefaultBolus } from '../util/default-bolus.js';
 import * as keypad from './keypad.js';
 
 // Drugs that have a tabbed setup panel. Remifentanil has no PK model yet.
@@ -152,6 +153,7 @@ export function init(opts = {}) {
 
   // Starting-dose template editor (per-drug bolus/rate + arming checkbox)
   initTemplateControls();
+  initDefaultBolusControls();
 
   // Wire the "round in display units" checkbox + per-drug rounding-note line
   populateRoundingControls();
@@ -329,6 +331,61 @@ export function refreshTemplateInputs() {
   const chk = $('chk-start-doses');
   if (chk) chk.checked = isArmed();
   updateStartDosesVisibility();
+}
+
+// ---- Default bolus (Bolus keypad prefill) ----
+
+/**
+ * Wire each drug panel's "Default bolus" button. It opens the shared keypad in
+ * a custom session, the same way the starting-dose buttons do. The entry keeps
+ * its own {value, unit} (so mg/kg scales with the patient) and persists at
+ * once (util/default-bolus.js). In a case, the Bolus keypad offers it until a
+ * bolus has been given from the keypad.
+ */
+function initDefaultBolusControls() {
+  for (const drugId of SETUP_DRUGS) {
+    const btn = $(`btn-${drugId}-default-bolus`);
+    if (btn) btn.addEventListener('click', () => openDefaultBolusKeypad(drugId));
+  }
+  refreshDefaultBolusInputs();
+}
+
+function openDefaultBolusKeypad(drugId) {
+  const entry = loadDefaultBolus(drugId);
+  const drugName = drugId.charAt(0).toUpperCase() + drugId.slice(1);
+  // A new entry starts in the unit picked on this screen, saved or not.
+  const unitSel = $(`input-${drugId}-bolus-unit`)?.value;
+  keypad.showCustom({
+    drugId,
+    task: 'bolus',
+    title: `${drugName} default bolus`,
+    value: entry ? entry.value : null,
+    unit: entry ? entry.unit : (unitSel || getSetupDefaultUnit(drugId, 'bolus')),
+    // Same previews as a starting dose: this screen's weight, concentration,
+    // pump toggle and Max Pump Rate, not the previous case's live settings.
+    getWeightKg: () => parseFloat($('input-weight')?.value) || 70,
+    getConcentration: () => parseFloat($(SETUP_CONC_INPUT[drugId])?.value) || undefined,
+    isPumpEnabled: () => setupPumpEnabled(drugId),
+    getBolusRateMlH: getGlobalPumpRateMlH,
+    onDone: (d) => { saveDefaultBolus(drugId, d); refreshDefaultBolusInputs(); },
+  });
+}
+
+/**
+ * Repaint the default-bolus buttons: "value unit", or an em-dash when unset.
+ * formatValueEntry, not formatValue: this shows the setting itself, and
+ * formatValue's per-unit cap would show a 0.25 mcg/kg fentanyl default as 0.3.
+ */
+export function refreshDefaultBolusInputs() {
+  for (const drugId of SETUP_DRUGS) {
+    const btn = $(`btn-${drugId}-default-bolus`);
+    if (!btn) continue;
+    const d = loadDefaultBolus(drugId);
+    btn.textContent = d
+      ? `${formatValueEntry(d.value, d.unit, getQuantStep(drugId, 'bolus', d.unit))} ${d.unit}`
+      : '—';
+    btn.classList.toggle('empty', !d);
+  }
 }
 
 // ---- Round TCI plan in display units (opt-in) ----
