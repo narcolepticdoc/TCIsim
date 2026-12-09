@@ -4,6 +4,63 @@
 
 ## Session History
 
+### Updates showed the new version over old screens (v0.6.8.2) — Interim
+
+**Report.** "App updated but not showing changes". The deploy was right:
+tcisim.vercel.app served 0.6.8.1, and every changed file matched `main`. The
+device was the problem.
+
+**Reproduced in Chromium.** The setup: a local server with Vercel's headers
+(`max-age=0, must-revalidate`, ETags) and a symlinked site switched between
+releases. Persistent browser contexts stand in for relaunches, and a slow image
+holds the page's load event, which brings forward the browser's own update
+check as WebKit's does.
+
+**1. `sw.js` served `js/version.js` network-first and cached the server's copy.**
+- On a relaunch after a deploy, the page imported the server's `version.js`
+  and every other module from the old cache. The tag read the new version over
+  the old screens.
+- The poller (`sw-register.js checkServerVersion`) compares the server's
+  version with `APP_VERSION`. Those were now the same number, so it reported
+  "No new version available" and never called `registration.update()`.
+- Fix: the page's plain import is served cache-first like every module. Only
+  the poller's `?_=` probe skips the worker, and it is never cached.
+  `APP_VERSION` is again the version of the files the page runs.
+
+**2. `sw-register.js` missed an update the browser installed during page load.**
+- `sw.js`'s install calls `skipWaiting()` itself, so a browser-initiated update
+  activates without our SKIP_WAITING. `controllerchange` with
+  `!updateTriggered` was taken for a first-install claim and ignored.
+- When the activation beat `init()`'s listeners there was no event at all, and
+  `update()` found nothing, because the newer worker was already active.
+- Fixes:
+  - A `controllerchange` on a page that loaded controlled is an update, whoever
+    started it. Only a page that loaded with no controller gets the
+    first-install path.
+  - `init()` watches a worker already `installing`, and activates one already
+    `waiting`.
+  - `reloadIfControllerNewer()` asks the controller `GET_VERSION` (a handler
+    `sw.js` already had) at init and before the poller calls `update()`. It
+    reloads when the answer is not `APP_VERSION`.
+  - That reload happens once per served version per session
+    (`sessionStorage 'tcisim:reloadedForVersion'`), so it cannot loop.
+  - Every reload still waits for the setup screen.
+
+**Verified** against local deploys 0.6.8.2 → 0.6.8.3 in three scenarios. A
+normal relaunch reloads to 0.6.8.3 with "New update installed". So does the
+early browser update during load, which before the fix stayed on the old
+screens. Mid-case, the app shows "Update queued" with no reload, then reloads
+on New Case. With the old code the same scenarios ended on the old screens
+under the new tag, and "No new version available".
+
+**Device caveat.** Devices still run the old worker and the old
+`sw-register.js` until they install this version. One or two full relaunches
+may be needed once.
+
+`tests/test-sw-update.mjs` (26) runs `sw.js`'s fetch handler in a `vm` with
+stub caches, and imports `sw-register.js` afresh per scenario against stub
+browser globals.
+
 ### Setup readouts as entered; planner row hidden again (v0.6.8.1) — Interim
 
 **Request.** "Fix it": the two bugs found during v0.6.8.

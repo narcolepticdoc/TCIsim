@@ -41,8 +41,13 @@ const SS_JUST_UPDATED = 'tcisim:justUpdated';
 const LS_INSTALLED_VERSION = 'tcisim:installedVersion';
 const LS_INSTALLED_AT = 'tcisim:installedAt';
 const LS_LAST_CHECKED_AT = 'tcisim:lastCheckedAt';
+const SS_RELOADED_FOR = 'tcisim:reloadedForVersion';
 
 const supportsServiceWorker = 'serviceWorker' in navigator;
+// Was this page under a service worker when it loaded? If so, any later change
+// of controller is an update, whoever started it. Only a page that loaded with
+// no controller sees a first-install claim.
+let controlled = supportsServiceWorker && !!navigator.serviceWorker.controller;
 const installedAt = stampInstallTimeIfNeeded();
 const justUpdated = consumeJustUpdatedFlag();
 let lastCheckedAt = readLastCheckedAt();
@@ -73,12 +78,20 @@ async function init() {
   registration = await navigator.serviceWorker.register('sw.js');
 
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!updateTriggered) {
+    const wasControlled = controlled;
+    controlled = true;
+    if (!updateTriggered && !wasControlled) {
       // First-install claim — no reload, just refresh the status (we're now
       // controlled and future loads will be served from cache).
       refreshConnectivityStatus();
       return;
     }
+    // An update took over this page. Usually our own SKIP_WAITING did it, but
+    // the browser's own update check (on a relaunch, during page load) can get
+    // there before the updatefound listener below exists, and sw.js's install
+    // calls skipWaiting() itself. Either way the page is running the previous
+    // version's modules and must reload. Treating this as a first install kept
+    // the old screens up under the new version until another relaunch.
     if (reloading) return;
     if (!isOnSetupScreen()) {
       // Update activated mid-case. Hold the reload until the user returns
@@ -91,20 +104,20 @@ async function init() {
   });
 
   registration.addEventListener('updatefound', () => {
-    const installing = registration.installing;
-    if (!installing) return;
-    installing.addEventListener('statechange', () => {
-      if (installing.state !== 'installed') return;
-      if (!navigator.serviceWorker.controller) return;
-      if (!isOnSetupScreen()) {
-        // New worker is parked in `waiting`. Don't activate during a sim;
-        // we'll post SKIP_WAITING the next time the user enters setup.
-        setStatus('updated', '↻ Update queued · applies at next case start.');
-        return;
-      }
-      activateWaitingWorker(installing);
-    });
+    if (registration.installing) watchInstalling(registration.installing);
   });
+  // An update the browser had already begun before this ran (its own check
+  // on a relaunch) fires no updatefound for us: pick it up as it stands.
+  if (registration.installing) {
+    watchInstalling(registration.installing);
+  } else if (registration.waiting && navigator.serviceWorker.controller) {
+    if (isOnSetupScreen()) activateWaitingWorker(registration.waiting);
+    else setStatus('updated', '↻ Update queued · applies at next case start.');
+  }
+  // Or it may have finished already: installed, activated and claimed this
+  // page before any listener here existed. The worker serving us is then
+  // newer than the modules we are running.
+  reloadIfControllerNewer().catch(() => {});
 
   document.addEventListener('tcisim:screenchange', onScreenChange);
 
@@ -118,6 +131,70 @@ async function init() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') poll();
   });
+}
+
+function watchInstalling(installing) {
+  installing.addEventListener('statechange', () => {
+    if (installing.state !== 'installed') return;
+    if (!navigator.serviceWorker.controller) return;
+    if (!isOnSetupScreen()) {
+      // New worker is parked in `waiting`. Don't activate during a sim;
+      // we'll post SKIP_WAITING the next time the user enters setup.
+      setStatus('updated', '↻ Update queued · applies at next case start.');
+      return;
+    }
+    activateWaitingWorker(installing);
+  });
+}
+
+/**
+ * Ask the worker controlling this page which version it serves.
+ * @returns {Promise<string|null>} null without a controller or an answer
+ */
+function askControllerVersion(timeoutMs = 2000) {
+  const sw = navigator.serviceWorker;
+  const controller = sw.controller;
+  if (!controller) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const done = (v) => { clearTimeout(timer); sw.removeEventListener('message', onMessage); resolve(v); };
+    const onMessage = (e) => { if (e.data && e.data.type === 'VERSION') done(e.data.version || null); };
+    const timer = setTimeout(() => done(null), timeoutMs);
+    sw.addEventListener('message', onMessage);
+    try { sw.startMessages(); } catch (_) {}
+    controller.postMessage('GET_VERSION');
+  });
+}
+
+/**
+ * Reload onto the version the controlling worker serves, when it is not the
+ * one this page is running. That happens when the browser's own update check
+ * (on a relaunch, during page load) installs and activates the new worker
+ * before init() has attached any listener: no updatefound, no
+ * controllerchange, and update() finds nothing newer, because the newer
+ * worker is already active. The page kept the old screens until another
+ * relaunch.
+ *
+ * Mid-case the reload waits for the setup screen, like every update. Once per
+ * version per session (SS_RELOADED_FOR), so a worker whose cache somehow
+ * disagrees with it can never cause a reload loop.
+ *
+ * @returns {Promise<boolean>} true when a reload is done or queued
+ */
+async function reloadIfControllerNewer() {
+  const served = await askControllerVersion();
+  if (!served || served === APP_VERSION) return false;
+  let already = null;
+  try { already = sessionStorage.getItem(SS_RELOADED_FOR); } catch (_) {}
+  if (already === served) return false;
+  try { sessionStorage.setItem(SS_RELOADED_FOR, served); } catch (_) {}
+  updateTriggered = true;
+  if (!isOnSetupScreen()) {
+    pendingReload = true;
+    setStatus('updated', '↻ Update queued · applies at next case start.');
+    return true;
+  }
+  triggerReload();
+  return true;
 }
 
 function onScreenChange(event) {
@@ -164,8 +241,15 @@ async function checkServerVersion() {
   // A real check completed — record when, regardless of the result.
   stampLastCheckedNow();
   const serverVersion = match[1];
+  // APP_VERSION is the version of the files this page is running: sw.js
+  // serves js/version.js from the same cache as every other module. (It used
+  // to fetch it from the network, which made this comparison always equal
+  // after a relaunch, so no update was ever found.)
   if (serverVersion !== APP_VERSION) {
     setStatus('updating', `Update available (v${serverVersion})…`);
+    // The update may already be the worker serving this page (see
+    // reloadIfControllerNewer); update() would then find nothing to install.
+    if (await reloadIfControllerNewer()) return true;
     try { await registration.update(); } catch (_) {}
     return true;
   }
