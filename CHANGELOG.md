@@ -11,12 +11,25 @@
 
 ---
 
+## [0.6.8.4] — 2026-12-15
+
+- **Fixed: a new Log entry could land out of view.** With the Log scrolled to its end, a new entry was added below the visible rows: a Stop, a bolus and its Resumed row, a rate change. It showed only a sliver, so you had to scroll to find it. That mattered most for the Stop row, which is often the next thing you edit.
+  - **Now**, if you could see the end of the Log, new entries scroll into view.
+  - **A new TCI plan** is the exception. Its steps reach hours ahead, so the Log stays where it was and the plan's first steps show below what you were looking at.
+  - **If you'd scrolled up** to older entries, nothing moves.
+  - **The same rule covers** showing or hiding notes, editing an entry, and the Total delivered line appearing after a drug's first dose. If the end was in view, it stays in view.
+  - **On a phone**, the first dose of a drug adds a Redose button that pushes the control bar onto a second line. The Log now allows for that too.
+- **Edit mode** follows the same rule. If any of the last entry showed when you tapped Edit, it now comes fully into view.
+- Pinned by `tests/test-history-end-in-view.mjs`.
+
+---
+
 ## [0.6.8.3] — 2026-12-15
 
 - **Fixed: tapping Edit in the Log hid the newest entries.** Edit mode adds the **Reconcile Totals** button under the log, which shortens the list from the bottom. The list kept its scroll position, so the last entry or two went under the new button, and you had to scroll again to find the most recent entry.
   - **Now**, if you could see the end of the log when you tapped Edit, you still can. The list moves up by the button's height, and moves back down when you leave edit mode.
   - **If you had scrolled up** to read older entries, the list stays still, so the entries you were reading don't move.
-- Pinned by `tests/test-history-edit-scroll.mjs`.
+- Pinned by `tests/test-history-end-in-view.mjs`.
 
 ---
 
