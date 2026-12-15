@@ -4,6 +4,63 @@
 
 ## Session History
 
+### Edit mode keeps the end of the Log in view (v0.6.8.3) — Interim
+
+**Report.** "When entering edit mode, the bottom entry of the log can get
+covered up, resulting in the need to scroll to find the most recent entry."
+Two iPad screenshots: the Log scrolled to its end with STOPPED last, then after
+Edit, PAUSED cut in half and STOPPED gone.
+
+**Cause.** `body.edit-history-mode .history-reconcile-row{display:block}` shows
+the Reconcile Totals row between the totals strip and the action bar, below
+`.history-area` (`flex:1; overflow-y:auto`). The box gives up the row's height
+at its bottom edge. The browser keeps `scrollTop`, which holds the top still,
+so the bottom rows went under the new row. Reproduced in Chromium at 1133×744
+(iPad mini landscape): the box went from 507 to 461 px, `scrollTop` stayed at
+59, and the last row went from fully visible to out of view.
+
+**Fix.** `history.js _keepLogEndInView(change)`, which `toggleEditMode` and
+`exitEditMode` now run the class change through.
+- Before the change it records whether the last row is on screen, even in part
+  (its top above the box's bottom), and the window's distance from the end of
+  the log (`scrollHeight − scrollTop − clientHeight`).
+- After it, if the end was on screen, it sets `scrollTop` to keep that
+  distance. Reading the box's size lays out the new state before the next
+  paint, so no frame shows the old position.
+- Otherwise `scrollTop` is left alone and the rows hold still. Keeping the
+  bottom fixed every time would have pushed the top row out of view for
+  someone who had scrolled up to edit an early event.
+- It does nothing when nothing is on screen: an empty list, or a hidden box
+  (`clientHeight` 0: another Events tab, the Chart tab on a phone, or the
+  chart expanded).
+- Leaving edit mode takes the same path, so a round trip ends at the exact
+  starting `scrollTop`.
+
+**Not changed.** The layout: the Reconcile Totals row stays where it was.
+Re-renders don't keep the end in view either. `render()` replaces the rows,
+and a row added while the Log sits at its end lands mostly below the fold.
+Measured: a Stop added at the end showed 6 px of a 24 px row. Edit mode didn't
+cause that, so it is left for a separate decision.
+
+**Checks.**
+- `tests/test-history-edit-scroll.mjs` (35) drives the real `toggleEditMode`
+  and `exitEditMode` against a stub scroll box that clamps like a layout pass,
+  sized as measured in Chromium. Cases: at the end, at the top, the last row
+  partly in view, a log that overflows only in edit mode, the outside-tap
+  exit, a hidden panel, and an empty log. Six of its assertions fail on the old
+  code. Full suite green.
+- In Chromium against the served app:
+  - 1133×744, at the end: `scrollTop` 59 → 105 → 59, and the last row stays
+    fully visible throughout.
+  - At the top: `scrollTop` stays 0 and the first row doesn't move.
+  - A TCI plan with the "now" row mid-panel: the rows hold still (the "now" row
+    stays at y=159).
+  - 12 rows that fit until edit mode: it scrolls 22 px. Before the fix, the
+    last row was cut off.
+  - Leaving by a tap outside the panel restores the start position.
+  - Same results on a 390×844 phone, in 744×1133 iPad portrait and at XL text.
+  - No console errors.
+
 ### Updates showed the new version over old screens (v0.6.8.2) — Interim
 
 **Report.** "App updated but not showing changes". The deploy was right:

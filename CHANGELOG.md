@@ -11,6 +11,15 @@
 
 ---
 
+## [0.6.8.3] — 2026-12-15
+
+- **Fixed: tapping Edit in the Log hid the newest entries.** Edit mode adds the **Reconcile Totals** button under the log, which shortens the list from the bottom. The list kept its scroll position, so the last entry or two went under the new button, and you had to scroll again to find the most recent entry.
+  - **Now**, if you could see the end of the log when you tapped Edit, you still can. The list moves up by the button's height, and moves back down when you leave edit mode.
+  - **If you had scrolled up** to read older entries, the list stays still, so the entries you were reading don't move.
+- Pinned by `tests/test-history-edit-scroll.mjs`.
+
+---
+
 ## [0.6.8.2] — 2026-12-09
 
 - **Fixed: after an update, the app showed the new version number over the old screens.** The setup screen could read v0.6.8.1 while every screen was still the earlier version's, and the app then said there was no new version, so it never fetched the real update.

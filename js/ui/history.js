@@ -131,9 +131,35 @@ function _watchEditorModal() {
   }).observe(modal, { attributes: true, attributeFilter: ['class'] });
 }
 
+/**
+ * Make a change that resizes the Log's scroll box from below without losing
+ * the end of the log. Edit mode shows the Reconcile Totals row under the list,
+ * and the box gives up that height at its bottom edge. The browser keeps
+ * scrollTop, which holds the top still, so the newest rows, the ones the user
+ * had scrolled down to, slid out of view under the new row. So if the last row
+ * was on screen, even in part, keep the same distance from the end of the log.
+ * Otherwise hold the rows still, so older rows being read near the top stay.
+ * Leaving edit mode runs through here too, so a round trip lands where it began.
+ */
+function _keepLogEndInView(change) {
+  const list = $('history-list');
+  const area = list && list.parentElement; // .history-area (overflow-y:auto)
+  const last = list && list.lastElementChild;
+  // Nothing on screen to keep: an empty log, or the panel hidden (another
+  // Events tab, the Chart tab on a phone, or the chart expanded).
+  if (!area || !last || area.clientHeight === 0) { change(); return; }
+  const endInView = last.getBoundingClientRect().top < area.getBoundingClientRect().bottom;
+  const fromEnd = area.scrollHeight - area.scrollTop - area.clientHeight;
+  change();
+  // Reading the box's size here lays the new state out before the next
+  // paint, so the list never shows at the old position.
+  if (endInView) area.scrollTop = area.scrollHeight - area.clientHeight - fromEnd;
+}
+
 /** Toggle edit mode on the history panel. Returns the new state (true = on). */
 export function toggleEditMode() {
-  const on = document.body.classList.toggle('edit-history-mode');
+  let on = false;
+  _keepLogEndInView(() => { on = document.body.classList.toggle('edit-history-mode'); });
   if (!on) clearSelectedRow();
   return on;
 }
@@ -141,7 +167,7 @@ export function toggleEditMode() {
 /** Force-exit edit mode. Returns true if state changed. */
 export function exitEditMode() {
   const was = document.body.classList.contains('edit-history-mode');
-  document.body.classList.remove('edit-history-mode');
+  if (was) _keepLogEndInView(() => document.body.classList.remove('edit-history-mode'));
   clearSelectedRow();
   return was;
 }
