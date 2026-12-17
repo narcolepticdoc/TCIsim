@@ -4,6 +4,160 @@
 
 ## Session History
 
+### New Log entries stay in view (v0.6.8.4) — Interim
+
+**Report.** v0.6.8.3 left one case alone (see its "Not changed" note below): a
+row added while the Log sat at its end landed below the fold. Asked whether to
+fix it: "Yes, fix it. The stop row is a common edit point and should not be
+hidden if it was previously visible."
+
+**Cause.** Same as v0.6.8.3, from the other side. `render()` replaces every
+row, and the browser keeps `scrollTop`, which holds the top still. Any new row
+goes below the old last row. In Chromium at 1133×744, a Stop pressed at the end
+showed 6 px of its 24 px row. A bolus was worse: its AUTO Resumed row lands
+below it. The Total delivered strip has the same effect as the Reconcile Totals
+row. It appears after a drug's first dose and takes its height from the bottom
+of the box.
+
+**Fix.** One rule, `history.js _keepEndInView(change)`, for every change that
+can push the end out of view:
+- `render()` runs its rebuild (`_fill`) through it. That covers new events,
+  edits, deletions, and notes shown or hidden.
+- `renderTotals()` runs through it only when the strip appears or disappears
+  (`_paintTotals`). That is usually `updateDimming()`, on the tick after a first
+  dose, because a bolus has delivered nothing at the moment `render()` runs.
+- `toggleEditMode()` and `exitEditMode()` run through it too. This replaces
+  v0.6.8.3's `_keepLogEndInView`.
+
+The rule:
+- If the last row was on screen, even in part, the box scrolls to the new end.
+  The rebuild makes new elements, so the old last row is found again by
+  `data-evt-id` (or `data-annot-id` for a note). `editEvent` edits in place, so
+  ids survive an edit.
+- There is one exception. If scrolling to the end would take that row off the
+  top, the rows hold still. That is a TCI plan, whose steps reach hours ahead.
+  Following them would jump the Log far past "now". Instead the plan's first
+  steps show below what the user was looking at.
+- The rows also hold still when the end was out of view (someone reading older
+  rows) or when the old last row is gone (deleted, or cleared by a replan). If
+  the box got shorter, its own clamp keeps the end.
+- Nothing happens for an empty Log or a hidden panel (`clientHeight` 0).
+- Edit mode differs from v0.6.8.3 in one way. v0.6.8.3 kept the distance from
+  the end, so a last row that was partly showing stayed partly showing. Now it
+  comes into full view.
+- A guard (`_keepingEnd`) makes a nested call part of the outer change:
+  `render()` repaints the strip through `renderTotals()`, and one measurement
+  taken before both covers them.
+
+**Second check before the paint.** `render()` is one step of
+`chart-bridge.refresh()`. The later steps (`nextUp.render`, `caseTotals.render`,
+`mode.refreshUI`) can still resize the box. After a first dose,
+`mode.refreshUI` adds a Redose button to `.sim-controls`. On a 390×844 phone
+the bar wraps, which took about 20 px from the Log, and half the new row with
+it. On iPad landscape the panel lost 2 px. So whenever `_keepEndInView`
+scrolls, it queues one `requestAnimationFrame` that runs the same check again
+before the frame paints. `scrollToNow()` cancels it, so it can't undo an
+explicit jump to now. A drug switch calls `render()` and then `scrollToNow()`.
+
+**Test.** `tests/test-history-edit-scroll.mjs` became
+`tests/test-history-end-in-view.mjs`, rewritten (69).
+- It drives the real `render()`, `updateDimming()`, `scrollToNow()` and the
+  edit-mode toggles on a real `createModel()` case.
+- The stub scroll box reads the rendered rows, sizes them as measured, and
+  clamps like a layout pass. A frame shim runs the pre-paint check.
+- Cases:
+  - A Stop at the end, and at the top.
+  - A bolus at the end, which brings its Resumed row too.
+  - A later refresh step shrinking the box before the paint.
+  - `scrollToNow()` not undone by a pending check.
+  - A cet-emulation plan on a short Log.
+  - Notes hidden and shown.
+  - The last row deleted.
+  - A first dose showing the strip on the next tick.
+  - Edit mode: at the end; at the top; with the last row partly in view; and
+    with a Log that only overflows once edit mode is on.
+  - The outside-tap exit, a hidden panel, and an empty Log.
+- 16 of the 69 fail against v0.6.8.3's `history.js`.
+- Mutations: dropping the plan exception fails 4, dropping the pre-paint check
+  fails 2, and dropping `scrollToNow()`'s cancel fails 1.
+
+**Checks** in Chromium against the served app, with no console errors:
+- 1133×744, a Stop at the end: `scrollTop` 198 → 225, with the Stopped row
+  fully visible. v0.6.8.3 left it cut off, 27 px from the end.
+- A Stop at the top: stays at 0.
+- A bolus at the end: the Bolus and Resumed rows are fully visible. The same
+  holds on a 390×844 phone and in 744×1133 portrait.
+- A TCI target on a Log of 1 row and one of 7, both fitting the box:
+  `scrollTop` stays 0, and the plan's first steps show below the old last row.
+- Edit mode at the end: 198 → 244.
+- Notes hidden and shown at the end: the end is kept.
+- A Stop at the end on the phone and in portrait: fully visible.
+- A first dose, the strip appearing: 0 px from the end on the phone and in
+  landscape. That's with the pre-paint check; without it they were 33 px (the
+  row cut off) and 2 px.
+
+**Not handled.** A layout change in a later frame isn't followed. Examples are
+the portrait grid resizing when the drug panel's ResizeObserver fires, and the
+bridge's 2 s slow lane repainting the control bar after a scheduled stop.
+Neither adds a row.
+
+### Edit mode keeps the end of the Log in view (v0.6.8.3) — Interim
+
+**Report.** "When entering edit mode, the bottom entry of the log can get
+covered up, resulting in the need to scroll to find the most recent entry."
+Two iPad screenshots: the Log scrolled to its end with STOPPED last, then after
+Edit, PAUSED cut in half and STOPPED gone.
+
+**Cause.** `body.edit-history-mode .history-reconcile-row{display:block}` shows
+the Reconcile Totals row between the totals strip and the action bar, below
+`.history-area` (`flex:1; overflow-y:auto`). The box gives up the row's height
+at its bottom edge. The browser keeps `scrollTop`, which holds the top still,
+so the bottom rows went under the new row. Reproduced in Chromium at 1133×744
+(iPad mini landscape): the box went from 507 to 461 px, `scrollTop` stayed at
+59, and the last row went from fully visible to out of view.
+
+**Fix.** `history.js _keepLogEndInView(change)`, which `toggleEditMode` and
+`exitEditMode` now run the class change through.
+- Before the change it records whether the last row is on screen, even in part
+  (its top above the box's bottom), and the window's distance from the end of
+  the log (`scrollHeight − scrollTop − clientHeight`).
+- After it, if the end was on screen, it sets `scrollTop` to keep that
+  distance. Reading the box's size lays out the new state before the next
+  paint, so no frame shows the old position.
+- Otherwise `scrollTop` is left alone and the rows hold still. Keeping the
+  bottom fixed every time would have pushed the top row out of view for
+  someone who had scrolled up to edit an early event.
+- It does nothing when nothing is on screen: an empty list, or a hidden box
+  (`clientHeight` 0: another Events tab, the Chart tab on a phone, or the
+  chart expanded).
+- Leaving edit mode takes the same path, so a round trip ends at the exact
+  starting `scrollTop`.
+
+**Not changed.** The layout: the Reconcile Totals row stays where it was.
+Re-renders don't keep the end in view either. `render()` replaces the rows,
+and a row added while the Log sits at its end lands mostly below the fold.
+Measured: a Stop added at the end showed 6 px of a 24 px row. Edit mode didn't
+cause that, so it is left for a separate decision.
+
+**Checks.**
+- `tests/test-history-edit-scroll.mjs` (35) drives the real `toggleEditMode`
+  and `exitEditMode` against a stub scroll box that clamps like a layout pass,
+  sized as measured in Chromium. Cases: at the end, at the top, the last row
+  partly in view, a log that overflows only in edit mode, the outside-tap
+  exit, a hidden panel, and an empty log. Six of its assertions fail on the old
+  code. Full suite green.
+- In Chromium against the served app:
+  - 1133×744, at the end: `scrollTop` 59 → 105 → 59, and the last row stays
+    fully visible throughout.
+  - At the top: `scrollTop` stays 0 and the first row doesn't move.
+  - A TCI plan with the "now" row mid-panel: the rows hold still (the "now" row
+    stays at y=159).
+  - 12 rows that fit until edit mode: it scrolls 22 px. Before the fix, the
+    last row was cut off.
+  - Leaving by a tap outside the panel restores the start position.
+  - Same results on a 390×844 phone, in 744×1133 iPad portrait and at XL text.
+  - No console errors.
+
 ### Updates showed the new version over old screens (v0.6.8.2) — Interim
 
 **Report.** "App updated but not showing changes". The deploy was right:

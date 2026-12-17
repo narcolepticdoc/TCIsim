@@ -131,9 +131,105 @@ function _watchEditorModal() {
   }).observe(modal, { attributes: true, attributeFilter: ['class'] });
 }
 
+/** A row's identity across re-renders, which rebuild every row element. */
+function _rowKey(row) {
+  return row.dataset.evtId !== undefined ? 'evt:' + row.dataset.evtId
+                                         : 'note:' + row.dataset.annotId;
+}
+
+/** The current row for `key`, searched from the end, where it usually is. */
+function _findRow(list, key) {
+  const rows = list.children;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (_rowKey(rows[i]) === key) return rows[i];
+  }
+  return null;
+}
+
+let _keepingEnd = false; // _keepEndInView is mid-change
+
+/**
+ * Make a change to the Log without losing its end from view. Both kinds of
+ * change hid the newest rows, because the browser keeps scrollTop, which holds
+ * the top still:
+ *  - the scroll box shrinking from below. Edit mode's Reconcile Totals row,
+ *    and the totals strip when a drug's first dose shows it, take their height
+ *    from the box's bottom edge, and the newest rows went under them.
+ *  - rows added at the end (render()). A Stop pressed with the Log at its end
+ *    landed below the fold, showing 6 px of its 24 px row, and the Stop row is
+ *    often the next thing the user edits.
+ *
+ * If the last row was on screen, even in part, scroll to the new end. The one
+ * exception is when that would take the old last row off the top: a TCI plan
+ * appends steps reaching hours ahead, and following them would jump the Log
+ * past "now". Then, and when the end was out of view (older rows being read),
+ * or when the old last row is gone (deleted, or cleared by a replan), the rows
+ * hold still.
+ */
+function _keepEndInView(change) {
+  // A change made inside another (render() repainting the totals strip) is
+  // part of it: the outer call measured before either.
+  if (_keepingEnd) { change(); return; }
+  _keepingEnd = true;
+  try { _keepEndInViewOnce(change); } finally { _keepingEnd = false; }
+}
+
+function _keepEndInViewOnce(change) {
+  const list = $('history-list');
+  const area = list && list.parentElement; // .history-area (overflow-y:auto)
+  const last = list && list.lastElementChild;
+  // Nothing on screen to keep: an empty log, or the panel hidden (another
+  // Events tab, the Chart tab on a phone, or the chart expanded).
+  if (!area || !last || area.clientHeight === 0) { change(); return; }
+  if (last.getBoundingClientRect().top >= area.getBoundingClientRect().bottom) {
+    change();
+    return;
+  }
+  const key = _rowKey(last);
+  change();
+  // Reading sizes here lays out the new state before the next paint, so no
+  // frame shows the rows at the old position.
+  if (_followEnd(list, area, key)) _followEndBeforePaint(list, area, key);
+}
+
+/**
+ * Scroll to the end if the row `key` (the last row before the change) would
+ * still be on screen there. Returns whether it scrolled.
+ */
+function _followEnd(list, area, key) {
+  const row = area.clientHeight > 0 ? _findRow(list, key) : null;
+  if (!row) return false;
+  const end = area.scrollHeight - area.clientHeight;
+  // The row's bottom, from the box's top, once scrolled to the end.
+  const rowBottomAtEnd = row.getBoundingClientRect().bottom
+                       - area.getBoundingClientRect().top + area.scrollTop - end;
+  if (!(rowBottomAtEnd > 0)) return false;
+  area.scrollTop = end;
+  return true;
+}
+
+let _endFrame = 0; // requestAnimationFrame id of a pending _followEndBeforePaint
+
+/**
+ * Follow the end once more, just before the frame paints. render() is one step
+ * of a refresh, and later steps can still shrink the box: mode.refreshUI()
+ * puts a Redose button in the control bar after a dose, and on a phone, where
+ * the bar wraps, that took ~20 px from the Log and half of the new row with
+ * it. scrollToNow() cancels this, so it never undoes an explicit jump to now.
+ */
+function _followEndBeforePaint(list, area, key) {
+  if (typeof requestAnimationFrame !== 'function') return;
+  if (_endFrame) cancelAnimationFrame(_endFrame);
+  _endFrame = requestAnimationFrame(() => {
+    _endFrame = 0;
+    _followEnd(list, area, key);
+  });
+}
+
 /** Toggle edit mode on the history panel. Returns the new state (true = on). */
 export function toggleEditMode() {
-  const on = document.body.classList.toggle('edit-history-mode');
+  let on = false;
+  _keepEndInView(() => { on = document.body.classList.toggle('edit-history-mode'); });
   if (!on) clearSelectedRow();
   return on;
 }
@@ -141,7 +237,7 @@ export function toggleEditMode() {
 /** Force-exit edit mode. Returns true if state changed. */
 export function exitEditMode() {
   const was = document.body.classList.contains('edit-history-mode');
-  document.body.classList.remove('edit-history-mode');
+  if (was) _keepEndInView(() => document.body.classList.remove('edit-history-mode'));
   clearSelectedRow();
   return was;
 }
@@ -312,6 +408,11 @@ export function fmtTotalVolume(mg, drugId) {
  * Render the totals strip for the selected drug. Hidden when no events
  * or total is zero. Shows native mass unit + mL (concentration is known
  * per-drug even when no infusion pump is configured).
+ *
+ * Showing or hiding the strip takes height from, or gives it back to, the
+ * bottom of the Log's scroll box, so that goes through _keepEndInView. It is
+ * usually updateDimming() that shows it, on the tick after a drug's first
+ * dose: a bolus has delivered nothing at the instant render() runs.
  */
 export function renderTotals(drugId) {
   const drug = drugId || _selectedDrug;
@@ -319,6 +420,11 @@ export function renderTotals(drugId) {
   if (!el) return;
   const now = _getElapsedMinutes ? _getElapsedMinutes() : 0;
   const { totalMg } = computeTotalsForDrug(drug, now);
+  if (el.hidden === (totalMg > 0)) _keepEndInView(() => _paintTotals(el, drug, totalMg));
+  else _paintTotals(el, drug, totalMg);
+}
+
+function _paintTotals(el, drug, totalMg) {
   if (!(totalMg > 0)) {
     el.hidden = true;
     el.innerHTML = '';
@@ -430,14 +536,19 @@ function buildNoteRow(a, now) {
 /**
  * Render the event history for the selected drug — pump-command rows plus
  * editorial notation rows, merged and sorted chronologically.
- * Call after every model mutation or time change.
+ * Call after every model mutation or time change. A row added while the end
+ * of the log is on screen is scrolled into view (_keepEndInView).
  */
 export function render(drugId) {
   const drug = drugId || _selectedDrug;
   const list = $('history-list');
   const empty = $('history-empty');
   if (!list || !empty || !_model) return;
+  _keepEndInView(() => _fill(drug, list, empty));
+}
 
+/** Rebuild the rows, and the totals strip, for `drug`. */
+function _fill(drug, list, empty) {
   let events = _model.getEvents(drug);
   if (_bolusOnly) events = events.filter(e => e.type === 'bolus');
 
@@ -505,6 +616,8 @@ export function updateDimming() {
  * yanked while the user is reading.
  */
 export function scrollToNow() {
+  // This places the rows itself; a pending follow-the-end must not undo it.
+  if (_endFrame) { cancelAnimationFrame(_endFrame); _endFrame = 0; }
   const list = $('history-list');
   const area = list && list.parentElement; // .history-area (overflow-y:auto)
   if (!list || !area || list.children.length === 0) return;
