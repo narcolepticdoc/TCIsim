@@ -92,6 +92,51 @@ function caseHourCount(h) {
 }
 
 /**
+ * Minute options for a minutes-only case-time select: a day's worth, and never
+ * too few for the minute shown (the same rule as caseHourCount).
+ */
+export function caseMinuteCount(totalMin) {
+  return Math.max(24 * 60, totalMin + 1);
+}
+
+/**
+ * The case-time entry format that mirrors the chart's time axis: 'min' when
+ * the axis reads straight minutes, else 'hmin' (h:min, and real time, whose
+ * case-time counterpart is h:min).
+ */
+export function caseTimeFormatFor(timeAxisMode) {
+  return timeAxisMode === 'min' ? 'min' : 'hmin';
+}
+
+/**
+ * Show an hours + minutes select pair as h:mm (both selects and the ':'
+ * between them) or as minutes only (the hours select and ':' hidden, the
+ * hours select held at 0 so hours × 60 + minutes still reads the total).
+ */
+export function fillCaseTimeSelects(hoursEl, minutesEl, totalMin, format, onchange) {
+  const total = Math.max(0, Math.round(totalMin));
+  const minutesOnly = format === 'min';
+  if (minutesOnly) {
+    buildTimeSelect(hoursEl, 1, 2, 0, onchange);
+    buildTimeSelect(minutesEl, caseMinuteCount(total), 1, total, onchange);
+  } else {
+    const [h, m] = splitHM(total);
+    buildTimeSelect(hoursEl, caseHourCount(h), 2, h, onchange);
+    buildTimeSelect(minutesEl, 60, 2, m, onchange);
+  }
+  showHoursPart(hoursEl, !minutesOnly);
+}
+
+function showHoursPart(hoursEl, show) {
+  if (!hoursEl) return;
+  if (hoursEl.style) hoursEl.style.display = show ? '' : 'none';
+  const sep = hoursEl.nextElementSibling;
+  if (sep && sep.classList && sep.classList.contains('ee-time-sep') && sep.style) {
+    sep.style.display = show ? '' : 'none';
+  }
+}
+
+/**
  * @param {Object} cfg
  * @param {string} cfg.hoursId        - <select> id for hours
  * @param {string} cfg.minutesId      - <select> id for minutes
@@ -103,14 +148,22 @@ function caseHourCount(h) {
  * @param {Function} cfg.isRunning    - () => boolean ("real" tab enabled + case→RT label)
  * @param {'prefix'|'suffix'} cfg.labelStyle
  * @param {Function} [cfg.onChange]   - called after any select change or unit toggle
+ * @param {Function} [cfg.getCaseFormat] - () => 'hmin'|'min': case time as h:mm
+ *                                       or as minutes only (caseTimeFormatFor
+ *                                       the chart's time axis). Default 'hmin'.
  * @returns {{ open, setCaseMinutes, getCaseMinutes, setUnit, getUnit, rememberUnit,
  *             wireUnitButtons }}
  */
 export function makeTimePicker({
   hoursId, minutesId, unitRowSel, conversionId,
-  getWallClockStart, getNowMinutes, isRunning, labelStyle, onChange,
+  getWallClockStart, getNowMinutes, isRunning, labelStyle, onChange, getCaseFormat,
 }) {
   let timeUnit = 'case'; // 'case' | 'real'
+  const caseFormat = () => (getCaseFormat && getCaseFormat() === 'min' ? 'min' : 'hmin');
+
+  function fillCase(caseMin) {
+    fillCaseTimeSelects($(hoursId), $(minutesId), caseMin, caseFormat(), handleSelectChange);
+  }
 
   const wallStart = () => (getWallClockStart ? getWallClockStart() : null);
   // The Real tab is usable: enabled (isRunning) and with a start to read against.
@@ -118,6 +171,16 @@ export function makeTimePicker({
 
   function fmtLabel(kind /* 'RT' | 'ET' */, h, mStr) {
     return labelStyle === 'suffix' ? `= ${h}:${mStr} ${kind}` : `= ${kind} ${h}:${mStr}`;
+  }
+
+  // The case-time side of the conversion label, in the entry's own format.
+  function fmtCaseLabel(caseMin) {
+    if (caseFormat() === 'min') {
+      const t = Math.round(caseMin);
+      return labelStyle === 'suffix' ? `= ${t} min ET` : `= ET ${t} min`;
+    }
+    const [h, m] = splitHM(caseMin);
+    return fmtLabel('ET', h, String(m).padStart(2, '0'));
   }
 
   function handleSelectChange() {
@@ -157,17 +220,14 @@ export function makeTimePicker({
         cv.textContent = fmtLabel('RT', rd.getHours(), String(rd.getMinutes()).padStart(2, '0'));
       } else { cv.textContent = ''; }
     } else if (ws) {
-      const [h, m] = splitHM(getCaseMinutes());
-      cv.textContent = fmtLabel('ET', h, String(m).padStart(2, '0'));
+      cv.textContent = fmtCaseLabel(getCaseMinutes());
     } else { cv.textContent = ''; }
   }
 
   /** Reset picker to case mode at the given case time. Modals open with open(). */
   function setCaseMinutes(minutes) {
     timeUnit = 'case';
-    const [h, m] = splitHM(minutes);
-    buildTimeSelect($(hoursId), caseHourCount(h), 2, h, handleSelectChange);
-    buildTimeSelect($(minutesId), 60, 2, m, handleSelectChange);
+    fillCase(minutes);
     syncUnitButtons();
     updateConversion();
   }
@@ -202,12 +262,11 @@ export function makeTimePicker({
     timeUnit = unit;
     syncUnitButtons();
     if (unit === 'case') {
-      const [h, m] = splitHM(caseMin);
-      buildTimeSelect($(hoursId), caseHourCount(h), 2, h, handleSelectChange);
-      buildTimeSelect($(minutesId), 60, 2, m, handleSelectChange);
+      fillCase(caseMin);
     } else {
       const ws = wallStart();
       if (ws) {
+        showHoursPart($(hoursId), true);
         const realDate = new Date(ws.getTime() + caseMin * 60000);
         buildTimeSelect($(hoursId), 24, 2, realDate.getHours(), handleSelectChange);
         buildTimeSelect($(minutesId), 60, 2, realDate.getMinutes(), handleSelectChange);

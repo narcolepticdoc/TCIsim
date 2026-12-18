@@ -10,7 +10,7 @@ import { fromCanonical, getDefaultUnit, getPrefKey, formatValue, getAllowedUnits
 import { alphaToHex } from '../../util/color.js';
 
 import { createState } from './state.js';
-import { fmtTick, fmtXTick, xAxisTitle } from './time-format.js';
+import { fmtTick, fmtXTick, fmtInspectTime, xAxisTitle } from './time-format.js';
 import { buildAnnotations } from './annotations.js';
 import { attachGestures } from './gestures.js';
 import { createTargetLabelPlugin } from './plugins/target-label.js';
@@ -387,7 +387,7 @@ export function createChart(canvas, config = {}) {
           bodyFont: { size: 10 },
           callbacks: {
             title(items) {
-              if (items.length > 0) return `t = ${items[0].parsed.x.toFixed(1)} min`;
+              if (items.length > 0) return fmtInspectTime(items[0].parsed.x, s.timeAxisMode, s.wallClockStartMs);
               return '';
             },
             afterBody(items) {

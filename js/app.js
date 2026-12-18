@@ -31,6 +31,7 @@ import { redoseThresholdBlock, redoseThresholdFixes, REDOSE_BLOCK_NOTE } from '.
 import { awaitingStop, pauseAwaitingBolusEnd } from './sim/case-stats.js';
 import * as persist from './ui/persist.js';
 import * as settings from './ui/settings.js';
+import { caseTimeFormatFor } from './ui/time-picker.js';
 import { initSettingsUI } from './app/settings-ui.js';
 import { createTciModal } from './app/tci-modal.js';
 import { createSession, resetCaseCarryOver } from './app/session.js';
@@ -947,6 +948,8 @@ function boot() {
     // as for an edit: what is running at the new time decides the redose
     // threshold rule, the Set Threshold button, Next Up and the Log's dimming.
     onAdjust: () => refreshChart(),
+    // Elapsed Time entry mirrors the chart's time axis (h:mm or minutes only).
+    getCaseTimeFormat: () => caseTimeFormatFor(settings.getSettings().timeAxisMode),
     sync: pumpSync,
     syncHooks: {
       // The clinician forgot to press Start: Sync presses it for them first,

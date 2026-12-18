@@ -52,3 +52,15 @@ export function fmtTimeLabel(v, mode, wallClockStartMs) {
   if (!text) return '';
   return (mode === 'hmin' || mode === 'rt') ? text : `${text} min`;
 }
+
+/**
+ * The inspect readout's time line (and the tooltip title), in the axis's own
+ * units: `t = 84.2 min`, `t = 1:24` (h:min), or `RT 12:30` (clock time).
+ * Minutes keep their one decimal; h:min and clock time read as the ticks do.
+ */
+export function fmtInspectTime(v, mode, wallClockStartMs) {
+  if (!Number.isFinite(v)) return '';
+  if (mode === 'rt' && wallClockStartMs != null) return 'RT ' + fmtXTick(v, mode, wallClockStartMs);
+  if (mode === 'hmin' || mode === 'rt') return 't = ' + fmtXTick(v, 'hmin', null);
+  return 't = ' + v.toFixed(1) + ' min';
+}

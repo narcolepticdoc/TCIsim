@@ -26,7 +26,8 @@ import { formatValue } from '../util/units.js';
 import { showTciWarning } from './event-editor.js';
 import { set as setMode } from './mode.js';
 import { applyBufferKey } from './keypad-buffer.js';
-import { makeTimePicker } from './time-picker.js';
+import { makeTimePicker, caseTimeFormatFor } from './time-picker.js';
+import { getSettings } from './settings.js';
 
 const $ = id => document.getElementById(id);
 
@@ -152,6 +153,8 @@ export function init(opts = {}) {
     isRunning: () => !!(_timer.getWallClockStart && _timer.getWallClockStart()),
     labelStyle: 'suffix',
     onChange: () => _render(),
+    // Case time as h:mm or minutes only, mirroring the chart's time axis.
+    getCaseFormat: () => caseTimeFormatFor(getSettings().timeAxisMode),
   });
   _picker.wireUnitButtons();
   _wireDrugPicker();

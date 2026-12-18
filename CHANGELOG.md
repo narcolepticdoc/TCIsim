@@ -11,6 +11,17 @@
 
 ---
 
+## [0.6.9] — 2026-12-18
+
+- **The chart readout now shows time in the axis's units.** When you inspect the chart, the time line used to read straight minutes (`t = 84.2 min`) whatever the axis showed. It now follows the time-axis button:
+  - **min**: `t = 84.2 min`, as before;
+  - **h:m**: `t = 1:24`;
+  - **rt**: clock time, `RT 12:30`.
+- **Case-time entry follows the axis too.** With the axis in **min**, case time is entered with a single minutes picker (e.g. 84), with no hours picker. With **h:m** or **rt**, it's hours and minutes as before. This covers Add/Edit Event, Dose Reconciliation's insert time, and the clock popover's Elapsed Time. Real-time entry is still clock hours and minutes.
+- Pinned by `tests/test-time-axis-entry.mjs`.
+
+---
+
 ## [0.6.8.4] — 2026-12-15
 
 - **Fixed: a new Log entry could land out of view.** With the Log scrolled to its end, a new entry was added below the visible rows: a Stop, a bolus and its Resumed row, a rate change. It showed only a sliver, so you had to scroll to find it. That mattered most for the Stop row, which is often the next thing you edit.

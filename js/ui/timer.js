@@ -8,7 +8,7 @@
  */
 
 import { resolveStartTime } from '../util/clock-time.js';
-import { getTimeEntryUnit, setTimeEntryUnit } from './time-picker.js';
+import { getTimeEntryUnit, setTimeEntryUnit, fillCaseTimeSelects } from './time-picker.js';
 
 const $ = id => document.getElementById(id);
 
@@ -22,6 +22,7 @@ let onTick = null; // callback: (elapsedMs) => void, called every 500ms
 let onAdjust = null; // callback: () => void, after the popover moves the clock
 let sync = null;      // Pump Total adapter (ui/pump-sync.js), or null
 let syncHooks = null; // { beforeJump(), afterJump(result) } — app.js side effects
+let getCaseTimeFormat = null; // () => 'hmin'|'min' — Elapsed Time select layout
 
 /**
  * Initialize the timer module.
@@ -34,9 +35,13 @@ let syncHooks = null; // { beforeJump(), afterJump(result) } — app.js side eff
  *   only moves the clock to where it says. Without it the mode is hidden.
  * @param {Object} [opts.syncHooks] - { beforeJump(), afterJump(result) }, run
  *   around a successful Sync (start the case; note it, forget skipped steps)
+ * @param {Function} [opts.getCaseTimeFormat] - () => 'hmin'|'min': the
+ *   Elapsed Time selects as h:mm or minutes only, mirroring the chart's time
+ *   axis (time-picker.js caseTimeFormatFor). Default h:mm.
  */
 export function init(opts = {}) {
   onTick = opts.onTick || null;
+  getCaseTimeFormat = opts.getCaseTimeFormat || null;
   onAdjust = opts.onAdjust || null;
   sync = opts.sync || null;
   syncHooks = opts.syncHooks || null;
@@ -244,33 +249,13 @@ function populateElapsedSelects() {
   const elM = $('tp-elapsed-m');
   if (!elH || !elM) return;
 
+  // Whole minutes run so far, shown as h:mm or as minutes only to match the
+  // chart's time axis. The selects never offer too few hours (or minutes) for
+  // the case: a restored case past 24 h had no option for its hour, the
+  // select fell back to 00, and Apply rewound the clock by a day or more.
   const currentMin = Math.floor(getElapsedMs() / 60000);
-  const h = Math.floor(currentMin / 60);
-  const m = currentMin % 60;
-
-  // Never fewer hours than the case has run: a restored case past 24 h had no
-  // option for its hour, the select fell back to 00, and Apply rewound the
-  // clock by a day or more.
-  elH.innerHTML = '';
-  for (let i = 0; i < Math.max(24, h + 1); i++) {
-    const opt = document.createElement('option');
-    opt.value = i;
-    opt.textContent = String(i).padStart(2, '0');
-    if (i === h) opt.selected = true;
-    elH.appendChild(opt);
-  }
-
-  elM.innerHTML = '';
-  for (let i = 0; i < 60; i++) {
-    const opt = document.createElement('option');
-    opt.value = i;
-    opt.textContent = String(i).padStart(2, '0');
-    if (i === m) opt.selected = true;
-    elM.appendChild(opt);
-  }
-
-  elH.onchange = updatePopoverInfo;
-  elM.onchange = updatePopoverInfo;
+  const fmt = getCaseTimeFormat ? getCaseTimeFormat() : 'hmin';
+  fillCaseTimeSelects(elH, elM, currentMin, fmt, updatePopoverInfo);
 }
 
 function closePopover() {

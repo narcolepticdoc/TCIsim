@@ -17,7 +17,8 @@ import { toCanonical, fromCanonical, getAllowedUnits, getDefaultUnit, getPrefKey
   from '../util/units.js';
 import { isPumpEnabled } from '../util/constants.js';
 import { applyBufferKey, convertBufferUnit, bolusTimeText } from './keypad-buffer.js';
-import { makeTimePicker, buildTimeSelect, getSelectInt } from './time-picker.js';
+import { makeTimePicker, buildTimeSelect, getSelectInt, caseTimeFormatFor } from './time-picker.js';
+import { getSettings } from './settings.js';
 
 const $ = id => document.getElementById(id);
 
@@ -68,6 +69,8 @@ export function init(opts) {
     getNowMinutes: () => _timer.getElapsedMinutes(),
     isRunning: () => _controls.isCaseStarted(),
     labelStyle: 'prefix',
+    // Case time as h:mm or minutes only, mirroring the chart's time axis.
+    getCaseFormat: () => caseTimeFormatFor(getSettings().timeAxisMode),
   });
   _picker.wireUnitButtons();
 
