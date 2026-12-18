@@ -17,7 +17,7 @@
  * version of its files. Only the poller's own probe goes to the network.
  */
 
-const VERSION = '0.6.8.4';
+const VERSION = '0.6.9';
 const CACHE_NAME = `tcisim-v${VERSION}`;
 
 const PRECACHE_URLS = [

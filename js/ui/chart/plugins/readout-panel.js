@@ -1,11 +1,12 @@
 /**
  * readout-panel.js — Fixed canvas-drawn readout at top-right of chart area.
  *
- * Shows time, Ce, Cp, eBIS, and pump rate at the inspect point.
+ * Shows time (in the x-axis's units), Ce, Cp, eBIS, and pump rate at the inspect point.
  */
 
 import { interpolateAtTime, nearestIndexAtTime } from '../interpolation.js';
 import { formatRateForDisplay } from '../rate-format.js';
+import { fmtInspectTime } from '../time-format.js';
 
 export function createReadoutPanelPlugin(s) {
   return {
@@ -47,7 +48,8 @@ export function createReadoutPanelPlugin(s) {
         } catch (e) { /* ignore */ }
       }
 
-      const line1 = 't = ' + s.inspectTime.toFixed(1) + ' min';
+      // Time in the axis's units: min, h:min or clock time.
+      const line1 = fmtInspectTime(s.inspectTime, s.timeAxisMode, s.wallClockStartMs);
       const parts2 = [];
       if (ceVal !== null) parts2.push('Ce ' + ceVal.toFixed(2));
       if (cpVal !== null) parts2.push('Cp ' + cpVal.toFixed(2));

@@ -4,6 +4,40 @@
 
 ## Session History
 
+### Time readout and case-time entry follow the time axis (v0.6.9) — Interim
+
+**Request.** "Case time is entered in hours and minutes but is displayed in the
+detail view only as straight minutes. Change the detail view timestamp from
+minutes case time to mirroring the current time axis (rt, h:m, or m). Also
+change the entry form for case time entry to mirror the selected time units.
+So for case time in minutes there would only be a minutes picker." The
+"detail view" is the chart's inspect readout (screenshot: `t = 84.2 min` on an
+h:min axis).
+
+**Readout.** `chart/time-format.js fmtInspectTime(v, mode, wallClockStartMs)`
+formats the readout's time line and the (disabled) tooltip title: `t = 84.2
+min` (min keeps its one decimal), `t = 1:24` (h:min, as the ticks), `RT 12:30`
+(clock). With no wall-clock start, `rt` falls back to h:min like the axis.
+`setTimeAxisMode` already redraws the chart, so the readout follows a mode
+change at once.
+
+**Entry.** `time-picker.js` gains `caseTimeFormatFor(timeAxisMode)` ('min' for
+a min axis, otherwise 'hmin') and `fillCaseTimeSelects(hoursEl, minutesEl,
+totalMin, format, onchange)`. In 'min' the hours select is held at a single
+option 0 and hidden with the `.ee-time-sep` beside it, and the minutes select
+offers `caseMinuteCount` = max(1440, total + 1) options. Every reader
+(`hours × 60 + minutes`) is unchanged. `makeTimePicker` takes
+`getCaseFormat`. Event editor and reconcile modal pass
+`caseTimeFormatFor(getSettings().timeAxisMode)`. The format is read when the
+picker fills, so a dialog opens in the current axis units. The Real tab
+re-shows the hours select. The ET conversion label reads `= ET 125 min` in
+minutes mode. `timer.js` takes `getCaseTimeFormat` (app.js passes the same)
+and builds the popover's Elapsed Time selects through `fillCaseTimeSelects`.
+It keeps whole minutes run (floor), as before. An `rt` axis still enters case
+time as h:mm; there is no clock-time counterpart for case time.
+
+**Tests.** `tests/test-time-axis-entry.mjs`.
+
 ### New Log entries stay in view (v0.6.8.4) — Interim
 
 **Report.** v0.6.8.3 left one case alone (see its "Not changed" note below): a
